@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" style="background:#101820">
+<script><![CDATA[
+(async () => {
+  const url = 'https://cdn.jsdelivr.net/gh/jason8942/orchard-guard-preview@26a688b510477fcc434deed0606c8ceee1a89d79/index.html';
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const html = await res.text();
+  const fo = document.createElementNS('http://www.w3.org/2000/svg', 'foreignObject');
+  fo.setAttribute('x', '0');
+  fo.setAttribute('y', '0');
+  fo.setAttribute('width', '100%');
+  fo.setAttribute('height', '100%');
+  const frame = document.createElementNS('http://www.w3.org/1999/xhtml', 'iframe');
+  frame.setAttribute('style', 'display:block;width:100%;height:100%;border:0;background:#101820');
+  frame.setAttribute('title', '果园守卫');
+  frame.srcdoc = html;
+  fo.appendChild(frame);
+  document.documentElement.appendChild(fo);
+})().catch((err) => {
+  const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  t.setAttribute('x', '16');
+  t.setAttribute('y', '40');
+  t.setAttribute('fill', '#ffffff');
+  t.setAttribute('font-size', '14');
+  t.textContent = '加载失败，请刷新重试';
+  document.documentElement.appendChild(t);
+});
+]]></script>
+</svg>
