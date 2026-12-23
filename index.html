@@ -1,0 +1,3010 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#131a26">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
+<title>果园守卫</title>
+<style>
+  html, body {
+    margin: 0; padding: 0;
+    height: 100%; height: 100dvh;
+    overflow: hidden; overscroll-behavior: none;
+    background: #0a0f16; color: #fff;
+    font-family: "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none; -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  #safe {
+    position: fixed;
+    top: 0; right: 0; bottom: 0; left: 0;
+    top: env(safe-area-inset-top, 0px);
+    right: env(safe-area-inset-right, 0px);
+    bottom: env(safe-area-inset-bottom, 0px);
+    left: env(safe-area-inset-left, 0px);
+    display: flex; align-items: center; justify-content: center;
+  }
+  #stage {
+    position: relative; overflow: hidden;
+    background: #131a26;
+  }
+  /* 桌面大窗口才显示圆角和投影；手机上整屏铺满 */
+  @media (min-width: 520px) and (min-height: 760px) {
+    #stage { border-radius: 10px; box-shadow: 0 0 40px rgba(0, 0, 0, .8); }
+  }
+  #cv { display: block; touch-action: none; }
+
+  /* 真机诊断面板（仅 ?diag=1 时由脚本创建）：左上角半透明小字，可收起。
+     pointer-events: none 让正文不挡场地操作，只有两个小按钮可点。 */
+  #diag {
+    position: fixed;
+    left: 0;
+    top: env(safe-area-inset-top, 0px);
+    z-index: 20;
+    box-sizing: border-box;
+    width: 220px;
+    max-height: 56vh;
+    overflow: hidden;
+    padding: 4px 58px 5px 6px;
+    border-radius: 0 0 10px 0;
+    background: rgba(8, 14, 22, 0.55);
+    color: #bcd6f5;
+    font: 9px/1.3 "SFMono-Regular", Consolas, "Courier New", monospace;
+    text-shadow: 0 1px 1px rgba(0, 0, 0, .85);
+    pointer-events: none;
+    -webkit-user-select: text; user-select: text;
+  }
+  #diag.dg-collapsed { width: auto; padding: 3px 4px; min-width: 54px; min-height: 54px; }
+  #diag.dg-collapsed .dg-body, #diag.dg-collapsed .dg-copy, #diag.dg-collapsed .dg-fallback.dg-show { display: none; }
+  #diag .dg-body { white-space: pre-wrap; word-break: break-all; }
+  #diag .dg-btn {
+    pointer-events: auto;
+    position: absolute;
+    top: 3px;
+    height: 48px; min-width: 48px;
+    padding: 0 4px;
+    border: 1px solid rgba(140, 180, 230, .5);
+    border-radius: 6px;
+    background: rgba(20, 32, 48, .92);
+    color: #dbe9ff;
+    font: 10px/1 "Microsoft YaHei", sans-serif;
+  }
+  #diag .dg-toggle { right: 3px; }
+  #diag .dg-copy { right: 3px; top: 54px; }
+  #diag .dg-fallback {
+    pointer-events: auto;
+    display: none;
+    margin-top: 4px;
+    padding: 4px;
+    max-height: 50vh;
+    overflow: auto;
+    border: 1px solid rgba(255, 217, 59, .6);
+    border-radius: 6px;
+    background: rgba(0, 0, 0, .85);
+    color: #ffe89a;
+    font: 10px/1.3 Consolas, monospace;
+    white-space: pre-wrap;
+    word-break: break-all;
+    -webkit-user-select: text; user-select: text;
+  }
+  #diag .dg-fallback.dg-show { display: block; }
+
+  /* 第 10 轮：战绩卡 DOM 浮层（长按保存必须作用在真实 <img> 上） */
+  #cardBox {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    z-index: 30;
+    display: flex; align-items: center; justify-content: center;
+    box-sizing: border-box;
+    padding: 8px 0;
+    background: rgba(6, 10, 16, 0.9);
+  }
+  #cardBox.og-hidden { display: none; }
+  .og-card-wrap {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    max-width: 92%; max-height: 100%;
+  }
+  #cardImg {
+    display: block;
+    width: auto; height: auto;
+    max-width: 100%; max-height: 60vh;
+    border-radius: 10px;
+    background: #131a26;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, .75);
+    -webkit-touch-callout: default;
+    -webkit-user-select: auto; user-select: auto;
+    touch-action: auto;
+  }
+  .og-card-tip {
+    margin: 10px 0 8px;
+    color: #b9cde8;
+    font: 12px/1.4 "Microsoft YaHei", "PingFang SC", sans-serif;
+    text-align: center;
+  }
+  #cardClose {
+    width: 200px; height: 48px;
+    border: 1.5px solid #fff2af;
+    border-radius: 12px;
+    background: linear-gradient(#ffd93b, #ffa529);
+    color: #562d21;
+    font: bold 16px/1 "Microsoft YaHei", "PingFang SC", sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+</style>
+</head>
+<body>
+<div id="safe"><div id="stage"><canvas id="cv"></canvas>
+  <div id="cardBox" class="og-hidden">
+    <div class="og-card-wrap">
+      <img id="cardImg" alt="战绩卡">
+      <p class="og-card-tip">长按图片保存 · 或点下方关闭</p>
+      <button id="cardClose">关闭</button>
+    </div>
+  </div>
+</div></div>
+<script>
+'use strict';
+(function () {
+
+/* ============================================================
+ *  果园守卫 — 单文件原型
+ *  竖屏 375x667，Canvas 2D，无外部资源
+ * ============================================================ */
+
+// ---------------- 基础常量 ----------------
+var W = 375, H = 667, STEP = 1 / 60, MAX_STEPS = 8;
+var HUD_H = 72;          // 顶部信息栏
+var PANEL_Y = 460;       // 底部操作面板（上移，给下半屏留出 48px+ 的拇指按钮）
+var TREE_Y = 452;        // 果树基线
+var GUARD_Y = 402;       // 战士接果线（手部高度）
+var LATCH_Y = 436;       // 怪物啃咬停留线
+var GRAVITY = 380;       // 落果重力（原 620：下调后约 1.4 秒落地，留出正常反应时间）
+var CATCH_HALF = 38;     // 接果判定半宽（原 28，配合果筐吸附）
+var ULT_MIN = 3;         // 大招门槛：战斗中 ≥3 格即可放（不再要求满格 / 多色），备战期禁用
+var ULT_BASE = 24;       // 大招伤害 = ULT_BASE + ULT_PER_SLOT × 消耗格数（按格数缩放）
+var ULT_PER_SLOT = 16;
+var SLOT_BAND_Y0 = 488;  // 暂存格整行区域（拖动丢弃「格内 / 格外」判定，含格子间隙）
+var SLOT_BAND_Y1 = 548;
+var STUCK_HINT = '格子满了，拖走一个';   // 满格且凑不出配方时的拒绝接果提示
+var SLOT_TOP = 496, SLOT_H = 48;         // 暂存格：高度补到 48，满足触控基线（宽随格数自适应）
+var MUTE_HIT = { x: W - 52, y: 0, w: 52, h: 48 };  // 静音热区：视觉圆圈外留足 52×48 不可见热区
+var BANNER_Y = 609, BANNER_H = 48;       // 「开始战斗 ▶」底栏：高度补到 48
+
+// 第 10 轮：本地存档 / 排行榜 / 战绩卡常量（单文件、零网络、localStorage 不可用时降级内存）
+var SAVE_KEY = 'og_save';
+var SAVE_APP = 'orchard-guard';
+var SAVE_VERSION = 1;
+var SAVE_MAX_BYTES = 65536;              // 超过 64 KB 的异常膨胀存档：只留 best + bestList 前 5 + recent 前 3
+var BOARD_N = 5;                         // 本地榜每段展示条数
+var RECENT_N = 10;                       // 最近 N 局 / bestList 容量
+var CARD_W = 750, CARD_H = 1000;         // 战绩卡离屏画布尺寸（2 倍图）
+var SAVE_LIMITS = {
+  scoreMax: 100000000, waveMax: 8, comboMax: 9999, durMax: 7200,
+  runsMax: 9999999, dayRunsMax: 100000, playSecMax: 999999999, streakMax: 36500
+};
+
+var C = {
+  hpGood: '#4dd07a', hpLow: '#e8433f',
+  treeGood: '#8ed23a', treeLow: '#e8893f',
+  panel: '#18202e', panelLine: '#2a3547',
+  slotBg: '#111a26', slotSel: '#ffd93b',
+  text: '#eef3fa', dim: '#8fa0b8',
+  gold: '#ffd93b', red: '#e8433f', blue: '#4b8bf5'
+};
+
+var FONT = '"Microsoft YaHei", "PingFang SC", sans-serif';
+
+// ---------------- 水果 / 元素 ----------------
+// 元素跟随水果颜色：每种水果固定一种元素，同色合成出的武器必带该元素。
+// （旧的「2+1 异色 / 3+1 异色」元素配方已删除：配方只认同色）
+var ELEMENTS = {
+  fire:   { key: 'fire',   name: '火', color: '#ff7a45', counter: 'swarm', tag: '克虫群' },
+  ice:    { key: 'ice',    name: '冰', color: '#5ac8ff', counter: 'fast',  tag: '克快怪' },
+  poison: { key: 'poison', name: '毒', color: '#a6e04a', counter: 'tank',  tag: '克坦克' }
+};
+
+var FRUITS = [
+  { id: 'apple',     name: '红苹果', color: '#e8433f', dark: '#a8231f', light: '#ff9a8e', elem: 'fire'   },
+  { id: 'orange',    name: '橙子',   color: '#ff9a1f', dark: '#c26a00', light: '#ffd08a', elem: 'fire'   },
+  { id: 'blueberry', name: '蓝莓',   color: '#4b8bf5', dark: '#2455b0', light: '#a9c8ff', elem: 'ice'    },
+  { id: 'grape',     name: '葡萄',   color: '#a45bee', dark: '#6b2fb0', light: '#dcbcff', elem: 'ice'    },
+  { id: 'lime',      name: '青柠',   color: '#8ed23a', dark: '#4e8d14', light: '#d6f88f', elem: 'poison' },
+  { id: 'banana',    name: '香蕉',   color: '#ffd93b', dark: '#c99a00', light: '#fff3ab', elem: 'poison' }
+];
+var FRUIT_BY_ID = {};
+FRUITS.forEach(function (f) { FRUIT_BY_ID[f.id] = f; });
+
+// 基础武器：3 个同色水果合成
+var WEAPONS = {
+  apple:     { name: '苹果炮',     cd: 0.55, dmg: 15, speed: 560, pattern: 'single',    pr: 5   },
+  orange:    { name: '橙子滚雷',   cd: 0.75, dmg: 11, speed: 380, pattern: 'pierce',    pr: 7, pierce: 3 },
+  blueberry: { name: '蓝莓连弩',   cd: 0.18, dmg: 5,  speed: 760, pattern: 'single',    pr: 3.5 },
+  grape:     { name: '葡萄炸弹',   cd: 1.00, dmg: 18, speed: 420, pattern: 'splash',    pr: 6, splash: 54 },
+  lime:      { name: '青柠喷射',   cd: 0.50, dmg: 6,  speed: 470, pattern: 'spread3',   pr: 4   },
+  banana:    { name: '香蕉回旋镖', cd: 0.85, dmg: 9,  speed: 340, pattern: 'boomerang', pr: 6, pierce: 3 }
+};
+
+// ---------------- 怪物 ----------------
+var ENEMIES = {
+  aphid:  { name: '蚜虫',   cls: 'swarm', hp: 14,  speed: 42, gnaw: 3.0, bite: 4.5,  r: 10, score: 10, color: '#6fbf4a' },
+  moth:   { name: '飞蛾',   cls: 'fast',  hp: 22,  speed: 68, gnaw: 2.5, bite: 3.5,  r: 11, score: 16, color: '#b98be0' },
+  beetle: { name: '甲虫',   cls: 'tank',  hp: 62,  speed: 26, gnaw: 6.5, bite: 8.0,  r: 14, score: 26, color: '#8a6b4a' },
+  boar:   { name: '野猪',   cls: 'tank',  hp: 110, speed: 30, gnaw: 9.0, bite: 13.0, r: 17, score: 44, color: '#a0704a' },
+  boss:   { name: '蝗虫王', cls: 'swarm', hp: 620, speed: 24, gnaw: 13.0, bite: 17.0, r: 26, score: 320, color: '#4d6b2f' }
+};
+
+// ---------------- 波次 ----------------
+// spawn: [类型, 数量, 间隔秒, 首次延迟秒]
+var WAVES = [
+  { hpMul: 1.00, spawn: [['aphid', 10, 1.30, 0.8]] },
+  { hpMul: 1.15, spawn: [['aphid', 12, 1.20, 0.6], ['beetle', 2, 3.0, 4.0]] },
+  { hpMul: 1.35, spawn: [['moth', 10, 1.20, 0.6], ['aphid', 6, 1.6, 1.2]] },
+  { hpMul: 1.60, spawn: [['beetle', 4, 2.6, 0.6], ['aphid', 12, 1.15, 1.0]] },
+  { hpMul: 1.90, spawn: [['boar', 2, 5.0, 1.0], ['moth', 10, 1.30, 0.6]] },
+  { hpMul: 2.20, spawn: [['aphid', 14, 1.00, 0.4], ['beetle', 4, 3.0, 2.0], ['moth', 8, 1.6, 1.2]] },
+  { hpMul: 2.60, spawn: [['beetle', 6, 2.2, 0.4], ['boar', 2, 5.0, 2.0], ['moth', 10, 1.3, 1.0]] },
+  { hpMul: 3.00, spawn: [['boss', 1, 1.0, 0.5], ['aphid', 12, 1.3, 2.0], ['moth', 6, 2.0, 3.0]] }
+];
+var MAX_WAVE = WAVES.length;
+var PREP_TIME = 15, BATTLE_TIME = 25;
+var TIDY_TIME = 4;       // 备战最后 4 秒为「整理时间」：停止落果，专心合成
+
+// 连击（本轮把「死状态」做成真实机制）：
+//   · 接果连击 catchCombo：接果 +1、漏接清零；只影响分数倍率，不影响战斗强度
+//   · 击杀连击 killCombo：连续击杀 +1，3 秒无击杀清零；只做显示与加分，不加伤害
+var COMBO_HUD_MIN = 3;       // 接果连击 ≥3 才在 HUD 显示
+var COMBO_CAP = 20;          // 分数倍率封顶所用的连击数
+var COMBO_PER = 0.05;        // 每 1 连击 +5% 分数
+var COMBO_MILESTONE = 10;    // 每满 10 连弹一次提示
+var COMBO_BREAK_T = 0.9;     // 断连击后灰色「连击中断」的显示时长
+var KILL_COMBO_WINDOW = 3;   // 击杀连击的无击杀清零窗口（秒）
+
+// ---------------- 强化 ----------------
+var UPGRADES = [
+  { id: 'power',  name: '火力强化', desc: '全部武器伤害 +18%', apply: function (g) { g.dmgMul *= 1.18; } },
+  // available：已达上限、再选也没有收益的强化不再进池（P2-4），保证两次强化都实际生效
+  { id: 'elem',   name: '元素共鸣', desc: '元素克制伤害 ×1.6 → ×1.8', apply: function (g) { g.counterMul = 1.8; },
+    available: function (g) { return g.counterMul < 1.8 - 1e-9; } },
+  { id: 'grid',   name: '暂存扩容', desc: '暂存格 +1（最多 8）', apply: function (g) { g.slotsMax = Math.min(8, g.slotsMax + 1); },
+    available: function (g) { return g.slotsMax < 8; } },
+  { id: 'catch',  name: '接果手套', desc: '水果下落 -12%，出果更快', apply: function (g) { g.fallMul *= 0.88; g.fruitGap *= 0.92; } },
+  { id: 'cool',   name: '急速冷却', desc: '武器攻速 +16%', apply: function (g) { g.cdMul *= 0.86; } },
+  { id: 'tree',   name: '果树加固', desc: '果树上限 +20，回复 30', apply: function (g) { g.treeMax += 20; g.tree = Math.min(g.treeMax, g.tree + 30); } },
+  { id: 'vital',  name: '战士体魄', desc: '生命上限 +25，回复 25', apply: function (g) { g.hpMax += 25; g.hp = Math.min(g.hpMax, g.hp + 25); } }
+];
+
+// ---------------- 画布 ----------------
+var cv = document.getElementById('cv');
+var ctx = cv.getContext('2d');
+var stage = document.getElementById('stage');
+var safeArea = document.getElementById('safe');
+var cardBoxEl = document.getElementById('cardBox');
+var cardImgEl = document.getElementById('cardImg');
+var cardCloseEl = document.getElementById('cardClose');
+var cardTipEl = cardBoxEl ? cardBoxEl.querySelector('.og-card-tip') : null;
+var viewScale = 1, viewDpr = 1;
+
+function resize() {
+  // 主画布保留至 3 倍像素密度，可用区域已由 CSS 安全区缩进
+  var dpr = Math.min(3, window.devicePixelRatio || 1);
+  viewDpr = dpr;
+  var vw = safeArea.clientWidth || window.innerWidth;
+  var vh = safeArea.clientHeight || window.innerHeight;
+  viewScale = Math.min(vw / W, vh / H);
+  stage.style.width = (W * viewScale) + 'px';
+  stage.style.height = (H * viewScale) + 'px';
+  cv.style.width = (W * viewScale) + 'px';
+  cv.style.height = (H * viewScale) + 'px';
+  cv.width = Math.max(1, Math.round(W * viewScale * dpr));
+  cv.height = Math.max(1, Math.round(H * viewScale * dpr));
+  ctx.setTransform(viewScale * dpr, 0, 0, viewScale * dpr, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', function () { setTimeout(resize, 120); });
+window.addEventListener('pageshow', resize);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
+
+function toLogical(e) {
+  var r = cv.getBoundingClientRect();
+  return {
+    x: (e.clientX - r.left) / (r.width / W),
+    y: (e.clientY - r.top) / (r.height / H)
+  };
+}
+
+// ---------------- 真机诊断面板（?diag=1，仅带参时创建） ----------------
+// 目的：owner 在真机上按清单复测时，一眼看到布局高度 / 安全区 / DPR / 帧率 / 触摸统计。
+// 不带 ?diag=1 时完全不创建 DOM、不挂任何统计，正常体验与性能不受影响。
+var DIAG_ON = /(?:^|[?&])diag=1(?:&|$)/.test(location.search);
+var diagState = null;
+
+function initDiag() {
+  if (!DIAG_ON) return;
+  var root = document.createElement('div');
+  root.id = 'diag';
+  var body = document.createElement('div');
+  body.className = 'dg-body';
+  var copy = document.createElement('button');
+  copy.type = 'button';
+  copy.className = 'dg-btn dg-copy';
+  copy.textContent = '复制';
+  var toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'dg-btn dg-toggle';
+  toggle.textContent = '收起';
+  var fb = document.createElement('pre');
+  fb.className = 'dg-fallback';
+  root.appendChild(body);
+  root.appendChild(copy);
+  root.appendChild(toggle);
+  root.appendChild(fb);
+  document.body.appendChild(root);
+
+  // 100dvh 探针：真实算出动态视口高度
+  var probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:100dvh;visibility:hidden;pointer-events:none;';
+  document.body.appendChild(probe);
+  // 安全区探针：用 env() 撑 padding，再由 getComputedStyle 读实际 px
+  var safeProbe = document.createElement('div');
+  safeProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+    'padding-top:env(safe-area-inset-top,0px);padding-right:env(safe-area-inset-right,0px);' +
+    'padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);';
+  document.body.appendChild(safeProbe);
+
+  diagState = {
+    root: root, body: body, copy: copy, toggle: toggle, fb: fb,
+    probe: probe, safeProbe: safeProbe,
+    downs: 0, maxTouches: 0, last: '—',
+    fps: 0, frames: 0, fpsDt: 0, acc: 0,
+    copyState: 'idle', collapsed: false, lines: []
+  };
+  toggle.addEventListener('click', function (e) {
+    e.preventDefault(); e.stopPropagation();
+    diagState.collapsed = !diagState.collapsed;
+    root.classList.toggle('dg-collapsed', diagState.collapsed);
+    toggle.textContent = diagState.collapsed ? '展开' : '收起';
+    if (!diagState.collapsed) buildDiagLines();
+  });
+  copy.addEventListener('click', function (e) {
+    e.preventDefault(); e.stopPropagation(); copyDiag();
+  });
+  buildDiagLines();
+}
+
+function safeInsets() {
+  var cs = getComputedStyle(diagState.safeProbe);
+  return [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(function (v) {
+    return Math.round(parseFloat(v) || 0);
+  });
+}
+
+function buildDiagLines() {
+  if (!diagState) return [];
+  var vv = window.visualViewport;
+  var si = safeInsets();
+  var dvh = diagState.probe.clientHeight || 0;
+  var r = cv.getBoundingClientRect();
+  var lines = [
+    'innerH ' + window.innerHeight + ' · vvH ' + (vv ? Math.round(vv.height) : '—') + ' · 100dvh ' + dvh,
+    'safe t' + si[0] + ' r' + si[1] + ' b' + si[2] + ' l' + si[3],
+    'dpr ' + (window.devicePixelRatio || 1).toFixed(2) + ' · canvas ' + cv.width + '×' + cv.height,
+    'css ' + r.width.toFixed(1) + '×' + r.height.toFixed(1) + ' · scale ' + viewScale.toFixed(3),
+    'fps ' + (diagState.fps ? diagState.fps.toFixed(0) : '—') +
+      ' · 粒子 ' + ents.particles.length + ' · 子弹 ' + ents.projectiles.length,
+    '触摸↓' + diagState.downs + ' · 最多 ' + diagState.maxTouches + ' 点 · 最近 ' + diagState.last,
+    '前台 ' + document.visibilityState + ' · state ' + (G ? G.state : '—'),
+    'UA ' + navigator.userAgent
+  ];
+  diagState.lines = lines;
+  diagState.body.textContent = lines.join('\n');
+  return lines;
+}
+
+function diagText() { return (diagState.lines || []).join('\n'); }
+
+function fallbackCopy(txt) {
+  try {
+    var ta = document.createElement('textarea');
+    ta.value = txt;
+    ta.setAttribute('readonly', 'readonly');
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, txt.length);
+    var ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return !!ok;
+  } catch (err) { return false; }
+}
+
+function copyDiag() {
+  if (!diagState) return;
+  var txt = diagText();
+  var done = function (ok) {
+    if (!diagState) return;
+    diagState.copyState = ok ? 'ok' : 'fallback';
+    diagState.copy.textContent = ok ? '已复制' : '复制';
+    if (!ok) {
+      // 剪贴板失败：展开全文，供长按手动复制
+      diagState.fb.textContent = txt;
+      diagState.fb.classList.add('dg-show');
+      diagState.body.style.display = 'none';
+      try {
+        var range = document.createRange();
+        range.selectNodeContents(diagState.fb);
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      } catch (err) {}
+    }
+    setTimeout(function () { if (diagState) diagState.copy.textContent = '复制'; }, 1400);
+  };
+  var settled = false;
+  var timer = null;
+  var finish = function (ok) {
+    if (settled) return;
+    settled = true;
+    if (timer) clearTimeout(timer);
+    done(ok);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    // 某些内嵌 webview 既不 resolve 也不 reject，超时后退回「展开长按复制」
+    timer = setTimeout(function () { finish(fallbackCopy(txt)); }, 1000);
+    navigator.clipboard.writeText(txt).then(function () { finish(true); }, function () {
+      finish(fallbackCopy(txt));
+    });
+  } else {
+    finish(fallbackCopy(txt));
+  }
+}
+
+// 每帧调用：约 1 秒滚动平均 FPS；DOM 每 0.25 秒刷新一次，避免拖慢游戏
+function diagTick(dt) {
+  if (!diagState) return;
+  diagState.frames++;
+  diagState.fpsDt += dt;
+  if (diagState.fpsDt >= 1) {
+    diagState.fps = diagState.frames / diagState.fpsDt;
+    diagState.frames = 0;
+    diagState.fpsDt = 0;
+  }
+  diagState.acc += dt;
+  if (diagState.acc >= 0.25) {
+    diagState.acc = 0;
+    if (!diagState.collapsed && diagState.copyState !== 'fallback') buildDiagLines();
+  }
+}
+
+// ---------------- 音效（WebAudio，零素材） ----------------
+var Audio = {
+  ctx: null, muted: false, master: null,
+  unlock: function () {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : 0.32;
+    this.master.connect(this.ctx.destination);
+  },
+  toggle: function () {
+    this.muted = !this.muted;
+    if (this.master) this.master.gain.value = this.muted ? 0 : 0.32;
+  },
+  // 高频事件共享短暂冷却，防止群伤叠出一串尖响。
+  cue: function (id) {
+    if (!this.ctx || this.muted) return;
+    var now = this.ctx.currentTime;
+    if (!this.next) this.next = {};
+    if (this.next[id] > now) return;
+    this.next[id] = now + (id === 'reject' ? 0.55 : 0.10);
+    var notes = {
+      reject: [262, 196], free: [494, 740], upgrade: [784, 988, 1319],
+      replace: [392, 294, 587], boss: [147, 110, 147, 98],
+      retreat: [330, 247, 196], clear: [659, 784, 988],
+      counter: [1175, 1568], hit: [330], streak: [880, 1175, 1760]
+    }[id];
+    var tap = id === 'counter' || id === 'hit', low = id === 'boss';
+    for (var i = 0; i < notes.length; i++) {
+      this.tone(notes[i], tap ? 0.08 : low ? 0.36 : 0.23, tap ? 'sine' : 'triangle',
+        tap ? 0.10 : 0.23, i * (tap ? 0.026 : low ? 0.14 : 0.08), low ? notes[i] * 0.7 : 0);
+    }
+  },
+  tone: function (freq, dur, type, vol, delay, slideTo) {
+    if (!this.ctx || this.muted) return;
+    var t0 = this.ctx.currentTime + (delay || 0);
+    var o = this.ctx.createOscillator();
+    var g = this.ctx.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(freq, t0);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol || 0.5, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(this.master);
+    o.start(t0); o.stop(t0 + dur + 0.02);
+  },
+  noise: function (dur, vol, delay, filterFreq) {
+    if (!this.ctx || this.muted) return;
+    var t0 = this.ctx.currentTime + (delay || 0);
+    var len = Math.floor(this.ctx.sampleRate * dur);
+    var buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    var src = this.ctx.createBufferSource(); src.buffer = buf;
+    var f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = filterFreq || 1200; f.Q.value = 0.8;
+    var g = this.ctx.createGain(); g.gain.value = vol || 0.25;
+    src.connect(f); f.connect(g); g.connect(this.master);
+    src.start(t0);
+  },
+  catchFruit: function (n) {
+    var base = [440,494,554,659,740,880,988,1109,1319][Math.min(8,n)];
+    this.tone(base, 0.10, 'triangle', 0.34, 0, base * 1.25);
+    this.tone(base * 1.5, 0.19, 'sine', 0.16, 0.028);
+  },
+  merge: function (tier) {
+    var notes = [392, 494, 587, 784, 988, 1175];
+    for (var i = 0; i < 2 + tier * 2; i++) this.tone(notes[i], 0.24, 'triangle', 0.24, i * 0.052);
+    if (tier === 2) this.tone(1568, 0.46, 'sine', 0.16, 0.31);
+    this.noise(0.18, 0.18, 0.02, 2200);
+  },
+  ult: function () {
+    this.tone(120, 0.55, 'triangle', 0.33, 0, 1200);
+    this.tone(240, 0.65, 'sine', 0.46, 0.095, 52);
+    this.noise(0.55, 0.32, 0, 700);
+    this.tone(1046, 0.4, 'triangle', 0.22, 0.1);
+  },
+  kill: function () { this.tone(300, 0.14, 'square', 0.16, 0, 120); this.noise(0.1, 0.12, 0, 900); },
+  hurt: function () { this.tone(180, 0.22, 'triangle', 0.22, 0, 70); },
+  wave: function () {
+    this.tone(196, 0.48, 'sine', 0.21, 0);
+    this.tone(392, 0.16, 'triangle', 0.26, 0);
+    this.tone(523.25, 0.16, 'triangle', 0.26, 0.12);
+    this.tone(659.25, 0.28, 'triangle', 0.28, 0.24);
+  },
+  over: function () {
+    this.tone(392, 0.43, 'triangle', 0.25, 0, 180);
+    this.tone(98, 1, 'sine', 0.28, 0.15);
+    this.tone(294, 0.4, 'triangle', 0.24, 0.22, 120);
+    this.tone(196, 0.7, 'sine', 0.3, 0.44, 80);
+  },
+  win: function () {
+    this.tone(262, 0.9, 'sine', 0.23);
+    this.tone(784, 0.72, 'sine', 0.19, 0.49);
+    var n = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    for (var i = 0; i < n.length; i++) this.tone(n[i], 0.28, 'triangle', 0.3, i * 0.12);
+  }
+};
+
+// ---------------- 游戏状态 ----------------
+var G = null;
+
+function newGame() {
+  return {
+    state: 'title',          // title | prep | battle | upgrade | result
+    wave: 0,
+    phaseT: 0,
+    phaseDur: 0,
+    hp: 100, hpMax: 100,
+    tree: 100, treeMax: 100,
+    score: 0,
+    slots: [],               // 每格 = { uid, fruit }：uid 单调递增，拖动按 uid 找当前下标（P1-1）
+    slotUid: 1,              // 下一个水果实例 id
+    slotsMax: 6,
+    weapons: [],
+    weaponMax: 2,            // 武器上限固定 2 把；溢出时自动替换单发伤害最低的那把
+    selection: [],
+    pot: null,               // 大招可用性
+    respawnT: 1,
+    nextFruit: 'apple',
+    fruitGap: 1.15,          // 落果间隔（整理时间已占 4 秒，未再放宽，保证每波果量）
+    fruitTimer: 0,
+    fruitSpawns: 0,
+    prepSpawnIdx: 0,         // 本次备战已落几颗（第 9 轮：落果保底的触发窗口用）
+    prepMerged: 0,           // 本次备战合成过几次（>0 就不再保底）
+    tailHits: 0,             // 本次备战保底真正改了几颗（第 9 轮：统计保底触发率用）
+    prepCaught: [],          // 本次备战接到的水果颜色序列（第 9 轮：统计「4 同出现率」用）
+    waitTaught: false,       // 「攒 4」教学浮字每局只出一次
+    wait4Cool: 0,            // 合成/丢弃后 1.2 秒内不切换合成按钮副标题（防闪）
+    ultWarned: false,        // 第 1 波危险态的大招 toast 每场战斗只出一次
+    tidyNotified: false,
+    fallMul: 1,
+    cdMul: 1,
+    dmgMul: 1,
+    counterMul: 1.6,         // 元素克制倍率（「元素共鸣」强化可升到 1.8）
+    hitstop: 0,
+    shake: 0,
+    shakeT: 0,
+    flashRed: 0,
+    time: 0,
+    catchCombo: 0,           // 接果连击：接果 +1，漏接清零（只影响分数倍率）
+    maxCatchCombo: 0,        // 本局最大接果连击（结算显示）
+    killCombo: 0,            // 击杀连击：战斗连续击杀 +1，3 秒无击杀清零
+    maxKillCombo: 0,
+    killComboT: 0,           // 击杀连击剩余窗口
+    comboBreakT: 0,          // 断连击后灰色提示的残留时间
+    stats: { caught: 0, missed: 0, merged: 0, merged4: 0, ults: 0, kills: 0, rejected: 0 },
+    result: null,
+    upgradeChoices: [],
+    dieT: 0,
+    banner: null,
+    bannerT: 0,
+    toast: '',
+    toastT: 0,
+    toastColor: '#ffd93b'
+  };
+}
+
+// ---------------- 暂存格实例 ----------------
+// 拖动按水果 uid 绑定，不按下标：合成 / 丢弃 / 大招 / 自动合成后数组会重排，
+// 旧下标可能指向另一颗，松手就会丢错。uid 在整个存档内唯一递增。
+function makeSlot(fruit) { return { uid: G.slotUid++, fruit: fruit }; }
+function fruitsOfSlots() {
+  var out = [];
+  for (var i = 0; i < G.slots.length; i++) out.push(G.slots[i].fruit);
+  return out;
+}
+function slotIndexByUid(uid) {
+  for (var i = 0; i < G.slots.length; i++) if (G.slots[i].uid === uid) return i;
+  return -1;
+}
+
+// ---------------- 实体容器 ----------------
+var ents = { fruits: [], projectiles: [], enemies: [], particles: [], floaters: [], rings: [] };
+function clearEnts() { ents.fruits.length = 0; ents.projectiles.length = 0; ents.enemies.length = 0; ents.particles.length = 0; ents.floaters.length = 0; ents.rings.length = 0; }
+
+var warrior = {
+  x: W / 2, dir: 0, vx: 0,
+  speed: 600,            // 最高移速（原 232：横穿整屏约 0.6 秒，含加速段）
+  accel: 5000,           // 约 0.12 秒到全速
+  decel: 6400,           // 约 0.09 秒刹停
+  walk: 0, hurtT: 0, aim: -Math.PI / 2
+};
+
+// ---------------- 工具 ----------------
+function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+function rand(a, b) { return a + Math.random() * (b - a); }
+function pick(arr) { return arr[(Math.random() * arr.length) | 0]; }
+function dist2(a, b) { var dx = a.x - b.x, dy = a.y - b.y; return dx * dx + dy * dy; }
+
+function rrect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function text(str, x, y, size, color, align, weight) {
+  ctx.font = (weight || 'bold') + ' ' + size + 'px ' + FONT;
+  ctx.fillStyle = color;
+  ctx.textAlign = align || 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(str, x, y);
+}
+
+function addFloater(x, y, str, color, size, life) {
+  // 重复命中向上错行，避免击杀与伤害文字压在一起。
+  y = Math.min(y,428);
+  for (var j=ents.floaters.length-1;j>=0;j--) {
+    var prior=ents.floaters[j];
+    if (prior.life>.35 && Math.abs(prior.x-x)<60 && Math.abs(prior.y-y)<16) y=prior.y-17;
+  }
+  // life 可选（默认 0.9 秒）：第 9 轮「攒 4」教学浮字要挂 1.2 秒
+  var dur = life || 0.9;
+  ents.floaters.push({ x: x, y: y, str: str, color: color || '#fff', life: dur, max: dur, size: size || 13, vy: -52 });
+}
+
+var PARTICLE_CAP = 320;
+function burst(x, y, color, n, power, kind) {
+  n = n || 10;
+  for (var i = 0; i < n; i++) {
+    if (ents.particles.length >= PARTICLE_CAP) break;
+    var a = rand(0, Math.PI * 2), sp = rand(40, 190) * (power || 1);
+    ents.particles.push({
+      x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40,
+      kind: kind || 'juice', angle: a, r: rand(1.8, 4.6), color: color, life: rand(0.35, 0.8), max: 0.8, g: 620
+    });
+  }
+}
+
+function addRing(x, y, color, r0, r1, dur, lw) {
+  ents.rings.push({ x: x, y: y, color: color, r: r0, r0: r0, r1: r1, t: 0, dur: dur, lw: lw || 3 });
+}
+
+function shake(amount) { G.shake = Math.max(G.shake, amount); }
+
+// ---------------- 配方 ----------------
+// 本轮规则：只有「相同水果」才能合成；2+1 / 3+1 异色元素配方已删除。
+// 3 个同色 = 基础武器（tier1）；4 个同色 = 强化版（tier2）；元素跟随水果颜色。
+// 返回 { kind:'basic', fruit, elem, tier, count } 或 null
+function evalRecipe(fruits) {
+  var n = fruits.length;
+  if (n < 3 || n > 4) return null;
+  for (var i = 1; i < n; i++) if (fruits[i] !== fruits[0]) return null;
+  return {
+    kind: 'basic',
+    fruit: fruits[0],
+    elem: FRUIT_BY_ID[fruits[0]].elem,
+    tier: n === 4 ? 2 : 1,
+    count: n
+  };
+}
+
+function recipeLabel(r) {
+  if (r.kind === 'ult') return '果汁爆发！';
+  return weaponName(r.fruit, r.elem, r.tier);
+}
+
+// 武器名统一由「水果 + 元素 + 档位」推导，升级时也用它重算（P2-3）
+function weaponName(fruit, elem, tier) {
+  var el = elem ? ELEMENTS[elem].name + '·' : '';
+  return el + WEAPONS[fruit].name + (tier === 2 ? '·改' : '');
+}
+
+// 配方价值评分：档位只看格数（4 同色 > 3 同色）> 单发伤害 > DPS
+function recipeScore(r) {
+  var def = WEAPONS[r.fruit];
+  var dmg = def.dmg * (r.tier === 2 ? 1.35 : 1);
+  var cd = def.cd * (r.tier === 2 ? 0.9 : 1);
+  return { rank: r.count === 4 ? 2 : 1, dmg: dmg, dps: dmg / cd };
+}
+
+// 在暂存区里找出「一键合成」会用的最优配方
+function bestRecipe() {
+  var slots = G.slots, best = null, bestSc = null;
+  function consider(r, idx) {
+    if (!r) return;
+    var sc = recipeScore(r);
+    var better = !best ||
+      sc.rank > bestSc.rank ||
+      (sc.rank === bestSc.rank && (sc.dmg > bestSc.dmg + 1e-6 ||
+        (Math.abs(sc.dmg - bestSc.dmg) <= 1e-6 && sc.dps > bestSc.dps + 1e-6)));
+    if (better) { best = { r: r, idx: idx }; bestSc = sc; }
+  }
+
+  // 大招不再参与「一键合成」：它改成了战斗中随时可放的独立按钮（≥3 格），
+  // 放进一键合成里会每次点「合成」就把格子清空，武器就永远攒不出来。
+  // 暂存格里存的是 { uid, fruit }，下标即用于 splice 的位置，配方只比较水果种类。
+  for (var a = 0; a < slots.length; a++) {
+    for (var b = a + 1; b < slots.length; b++) {
+      for (var c = b + 1; c < slots.length; c++) {
+        consider(evalRecipe([slots[a].fruit, slots[b].fruit, slots[c].fruit]), [a, b, c]);
+        for (var d = c + 1; d < slots.length; d++) {
+          consider(evalRecipe([slots[a].fruit, slots[b].fruit, slots[c].fruit, slots[d].fruit]), [a, b, c, d]);
+        }
+      }
+    }
+  }
+  return best;
+}
+
+// ---------------- 「攒 4 连」提示（第 9 轮） ----------------
+// 只提示、不阻止合 3：一键合成仍然立刻可用，这里只是把「等一颗更划算」点破。
+// 三条件必须同时成立（缺一不可）：
+//   ① 现在一键合成会给一个 3 连（bestRecipe 返回 count===3；有 4 连时它先给 4，不需要提示）
+//   ② 第 4 颗**确定**：同色果已经在途（会先于整理时间落地），或预告就是该色且还来得及生成+落地
+//   ③ 格子有空位（否则第 4 颗会被拒接，等了也白等）
+var WAIT4_LEAD = 2.6;   // 预告果「生成 1 次落果 + 落地约 1.385 秒」≈ 2.5 秒，留 0.1 秒余量
+
+// 在途果赶不赶得上落地？进入整理时间（phaseT <= TIDY_TIME）会把全部在途果清空（不算漏接），
+// 所以第 9/10 颗（t≈9.65/10.80 生成、要 1.39 秒才落地、t≈11.00 被清空）**不算**第 4 颗。
+// 自由落体（初速 vy、重力 g）的剩余落地时间：t = (-vy + sqrt(vy² + 2·g·h)) / g。
+function willLandBeforeTidy(f) {
+  var h = GUARD_Y - f.y;
+  if (h <= 0) return true;                                 // 已经落到接果线，秒接
+  var g = GRAVITY * G.fallMul;
+  var t = (-f.vy + Math.sqrt(f.vy * f.vy + 2 * g * h)) / g;
+  return (G.phaseT - TIDY_TIME) > t + 0.05;                // 0.05 秒余量
+}
+
+function wait4Info() {
+  if (G.state !== 'prep') return null;
+  if (G.slots.length >= G.slotsMax) return null;
+  var b = bestRecipe();
+  if (!b || b.r.count !== 3) return null;
+  var id = b.r.fruit, i;
+  for (i = 0; i < ents.fruits.length; i++) {
+    var f = ents.fruits[i];
+    if (f.id === id && willLandBeforeTidy(f)) return { fruit: id, from: 'inflight', idx: b.idx };
+  }
+  if (G.nextFruit === id && G.phaseT > TIDY_TIME + WAIT4_LEAD) {
+    return { fruit: id, from: 'next', idx: b.idx };
+  }
+  return null;
+}
+
+// ---------------- 「落果保底 B′ · 末段补三连」（第 9 轮） ----------------
+// 根因：第 1 波备战结构上只能接 8 颗、6 色均匀随机，8 颗凑不出三连的概率 29.26%，
+// 所以首备战「0 合成」不是玩家不会玩。这里只在「本来就要 0 合成」的那 29% 局里，
+// 把第 7 / 8 颗的**预告**改成当前数量最多的颜色（并列随机），补到 3 就停。
+//
+// 硬约束：本函数只决定「下一颗」的颜色；本颗的颜色在上一次调用时就已经定好，
+// 预告（HUD 的「下一颗」）永远是真的，绝不出现「预告红苹果、掉下来蓝莓」。
+var TAIL_FROM = 6, TAIL_TO = 7;   // 0 基下标：第 7、8 颗（此时 prepSpawnIdx 已含已落颗数）
+
+// 暂存格 + 在途果的颜色计数（保底与「攒 4」都只看这一个口径）
+function boardFruitCounts() {
+  var counts = {}, i;
+  for (i = 0; i < G.slots.length; i++) {
+    var s = G.slots[i].fruit;
+    counts[s] = (counts[s] || 0) + 1;
+  }
+  for (i = 0; i < ents.fruits.length; i++) {
+    var f = ents.fruits[i].id;
+    counts[f] = (counts[f] || 0) + 1;
+  }
+  return counts;
+}
+
+function hasTripleOnBoard(counts) {
+  for (var k in counts) if (counts[k] >= 3) return true;
+  return false;
+}
+
+// 是否落在保底窗口：第 1 波备战、本次备战还没合成过、场上一颗三连都没有
+function tailGuaranteeOn() {
+  if (!G || G.state !== 'prep' || G.wave !== 1) return false;
+  if (G.prepMerged !== 0) return false;
+  if (G.prepSpawnIdx < TAIL_FROM || G.prepSpawnIdx > TAIL_TO) return false;
+  return !hasTripleOnBoard(boardFruitCounts());
+}
+
+// 规划「下一颗」的颜色。调用点必须在本颗已经落进 ents.fruits 之后。
+// 纯查询：不改任何 G 状态（只读计数 + 消耗 1 次 Math.random）；保底命中由调用方 spawnFruit() 记入 G.tailHits。
+function planNextFruit() {
+  if (!tailGuaranteeOn()) return pick(FRUITS).id;
+  var counts = boardFruitCounts();
+  var max = 0, best = [], i, c;
+  for (i = 0; i < FRUITS.length; i++) {
+    c = counts[FRUITS[i].id] || 0;
+    if (c > max) { max = c; best = [FRUITS[i].id]; }
+    else if (c === max) best.push(FRUITS[i].id);
+  }
+  if (!best.length) return pick(FRUITS).id;
+  return best[(Math.random() * best.length) | 0];   // 并列随机，避免「总是喂同一种」
+}
+
+// 大招新规则：备战期禁用；战斗中只要有 ≥3 格就能放（不再要求满格 / 多色）
+function canUlt() {
+  return G.state === 'battle' && G.slots.length >= ULT_MIN;
+}
+function ultDamage(n) { return ULT_BASE + ULT_PER_SLOT * n; }
+
+// ---------------- 第 1 波「无武器别提前放大招」提示（第 9 轮） ----------------
+// 危险的本质不是「场上怪少」，而是「还有怪没出来，现在放只清掉已经出来的那几只」，
+// 所以用 pending（出怪队列里还没出的只数）直接命中根因；第一波 10 只蚜虫
+// 在 0.8 + 9×1.3 = 12.5 秒出齐，pending===0 就是「可以放了」的信号。
+// 注意：**只提示，不禁用**——0 武器时大招是玩家唯一能主动做的事。
+function pendingCount() {
+  if (!G || !G.spawnQueue) return 0;
+  var n = 0;
+  for (var i = 0; i < G.spawnQueue.length; i++) if (!G.spawnQueue[i].done) n++;
+  return n;
+}
+
+function ultRisky() {
+  return G.state === 'battle' && G.wave === 1 && G.weapons.length === 0 && pendingCount() > 0;
+}
+
+function ultWaveInfo() {
+  var total = (G && G.spawnQueue) ? G.spawnQueue.length : 0;
+  var pending = pendingCount();
+  return { total: total, pending: pending, done: total - pending };
+}
+
+// 大招副标题（纯查询：只读状态，不画、不改）。drawPanel 与自测断言共用同一份文案，
+// 保证「按钮 disabled（<3 格）时不会说可以放了」（第 9 轮审查 建议改 #1）。
+function ultSubText() {
+  var wi = ultWaveInfo();
+  var wave1NoWeapon = G.state === 'battle' && G.wave === 1 && G.weapons.length === 0;
+  if (ultRisky()) return '还差 ' + wi.pending + ' 只 · 等出齐';
+  if (wave1NoWeapon && wi.pending === 0) {
+    // 出齐了但格子不够 3 格：按钮是灰的，文案必须跟着说「还差几格」，不能喊「可以放了」
+    if (canUlt()) return '可以放了 · ' + wi.done + '/' + wi.total;
+    return '敌已出齐 · 还需 ' + (ULT_MIN - G.slots.length) + ' 格';
+  }
+  if (canUlt()) return G.slots.length + ' 格 · 群伤 ' + ultDamage(G.slots.length);
+  return G.state === 'battle' ? '至少 ' + ULT_MIN + ' 格' : '战斗中可用';
+}
+
+// ---------------- 流程控制 ----------------
+function startGame() {
+  G = newGame();
+  clearEnts();
+  warrior.x = W / 2;
+  warrior.vx = 0;
+  warrior.dir = warrior.walk = warrior.hurtT = 0;
+  G.wave = 1;
+  G.score = 0;
+  G.state = 'prep';
+  startPrep();
+  Audio.unlock();
+  Audio.wave();
+}
+
+function startPrep() {
+  G.state = 'prep';
+  G.phaseDur = PREP_TIME;
+  G.phaseT = PREP_TIME;
+  G.selection = [];
+  G.fruitTimer = 0.45;
+  G.tidyNotified = false;
+  G.prepSpawnIdx = 0;
+  G.prepMerged = 0;
+  G.tailHits = 0;
+  G.prepCaught = [];
+  G.wait4Cool = 0;
+  G.nextFruit = pick(FRUITS).id;
+  ents.enemies.length = 0;
+  ents.projectiles.length = 0;
+  ents.fruits.length = 0;
+  if (G.wave === MAX_WAVE) {
+    showBanner('最终波 · 蝗虫王将至', '#ffab72');
+    Audio.cue('boss');
+  } else showBanner('第 ' + G.wave + ' 波 · 备战', '#afffba');
+}
+
+function startBattle() {
+  G.state = 'battle';
+  G.phaseDur = BATTLE_TIME;
+  G.phaseT = BATTLE_TIME;
+  G.selection = [];
+  G.killCombo = 0;         // 击杀连击按「每场战斗」重新累计
+  G.killComboT = 0;
+  ents.fruits.length = 0;
+  ents.projectiles.length = 0;
+  ents.enemies.length = 0;
+  // 构建出怪队列
+  var w = WAVES[G.wave - 1];
+  G.spawnQueue = [];
+  for (var s = 0; s < w.spawn.length; s++) {
+    var def = w.spawn[s];
+    var type = def[0], num = def[1], gap = def[2], delay = def[3];
+    for (var i = 0; i < num; i++) {
+      G.spawnQueue.push({ type: type, t: delay + i * gap, done: false });
+    }
+  }
+  G.spawnQueue.sort(function (a, b) { return a.t - b.t; });
+  G.battleT = 0;
+  G.leftOver = 0;
+  G.ultWarned = false;             // 第 1 波危险态的大招 toast 每场战斗最多一次
+  G.waveTotal = G.spawnQueue.length;
+  clearStuckToast();
+  G.waveReport = null;
+  if (G.wave === MAX_WAVE) {
+    showBanner('蝗虫王来袭 · 火克虫群', '#ffab72');
+    Audio.cue('boss');
+  } else {
+    showBanner('第 ' + G.wave + ' 波 · 守住果园', '#ffe08a');
+    Audio.wave();
+  }
+}
+
+function showBanner(str, color) {
+  G.banner = str;
+  G.bannerT = 1.5;
+  G.bannerColor = color;
+}
+
+// 短提示（toast）：浮在操作面板上方，1.8 秒后淡出
+function toast(str, color) {
+  G.toast = str;
+  G.toastT = 1.8;
+  G.toastColor = color || '#ffd93b';
+}
+
+// 接果连击 → 分数倍率：1 + min(连击, 20) × 0.05（最高 2 倍）。
+// 只作用在分数上：武器伤害 / 冷却 / 波次强度都不读这个值，避免难度随连击漂移。
+function comboMul() { return 1 + Math.min(G.catchCombo, COMBO_CAP) * COMBO_PER; }
+// 统一加分入口：所有分数都按当前接果连击倍率结算，返回实际加到的分数（供浮动字显示）
+function gainScore(base) {
+  var got = Math.round(base * comboMul());
+  G.score += got;
+  return got;
+}
+
+// HUD 连击展示信息（drawHud 与自测共用）：接果 ≥3 显示；断连击时先显示灰色「连击中断」
+function comboHudInfo() {
+  if (!G) return { visible: false, breaking: false };
+  if (G.comboBreakT > 0 && G.catchCombo < COMBO_HUD_MIN) {
+    return { visible: true, breaking: true, text: '连击中断', size: 11, color: C.dim };
+  }
+  if (G.catchCombo < COMBO_HUD_MIN) return { visible: false, breaking: false };
+  var n = G.catchCombo;
+  var size = n >= 20 ? 15 : (n >= 10 ? 14 : 13);
+  var color = n >= 20 ? '#ff7a45' : (n >= 10 ? '#ff9a1f' : C.gold);
+  return { visible: true, breaking: false, text: '连击 ×' + n, size: size, color: color };
+}
+
+function endBattle() {
+  // 战斗中所有怪清空 → 提前结束
+  var left = ents.enemies.length;
+  var summary = left ? '超时撤退 ' + left + ' 只 · 果树 −' + left * 3 :
+    (G.phaseT > 0 ? '提前清场 · 剩 ' + Math.ceil(G.phaseT) + ' 秒' : '全场肃清');
+  G.waveReport = { wave: G.wave, left: left, cost: left * 3, text: summary };
+  if (G.wave < MAX_WAVE) Audio.cue(left ? 'retreat' : 'clear');
+  if (left > 0) {
+    // 残余怪物撤退，每只啃掉 3 点耐久
+    for (var i = 0; i < ents.enemies.length; i++) {
+      var e = ents.enemies[i];
+      burst(e.x, e.y, e.color, 6, 0.7, 'dust');
+      G.tree -= 3;
+      addFloater(e.x, e.y - 10, '-3', '#e8893f', 12);
+    }
+    G.tree = Math.max(0, G.tree);
+    shake(5);
+    if (G.tree <= 0) { lose('果园被啃光'); return; }
+  }
+  ents.enemies.length = 0;
+  ents.projectiles.length = 0;
+
+  var bonus = gainScore(100 * G.wave + Math.round(G.hp) * 2 + Math.round(G.tree));
+  G.stats.waveBonus = (G.stats.waveBonus || 0) + bonus;
+  G.waveReport.text += '   +' + bonus + ' 分';
+
+  if (G.wave >= MAX_WAVE) { win(); return; }
+
+  if (G.wave % 3 === 0) { openUpgrade(); return; }
+  G.wave++;
+  startPrep();
+}
+
+function openUpgrade() {
+  G.state = 'upgrade';
+  // 过滤掉已达上限、选了也没有收益的强化，避免「空选项」浪费本局唯一两次成长（P2-4）
+  var pool = UPGRADES.filter(function (u) { return !u.available || u.available(G); });
+  var out = [];
+  while (out.length < 3 && pool.length) {
+    out.push(pool.splice((Math.random() * pool.length) | 0, 1)[0]);
+  }
+  G.upgradeChoices = out;
+}
+
+function chooseUpgrade(i) {
+  var u = G.upgradeChoices[i];
+  if (!u) return;
+  u.apply(G);
+  Audio.cue('upgrade');
+  G.wave++;
+  G.state = 'prep';
+  startPrep();
+  showBanner(u.name, '#ffd93b');
+}
+
+function lose(reason) {
+  if (G.state === 'result') return;
+  G.state = 'result';
+  G.result = { win: false, reason: reason, wave: G.wave };
+  G.dieT = 0;
+  Audio.over();
+}
+
+function win() {
+  G.state = 'result';
+  G.result = { win: true, reason: '八波守住', wave: MAX_WAVE };
+  Audio.win();
+}
+
+function restart() {
+  G = newGame();
+  clearEnts();
+  warrior.x = W / 2;
+  warrior.vx = 0;
+  warrior.dir = 0;
+  G.state = 'title';
+}
+
+// ---------------- 战斗：武器 ----------------
+function weaponStat(w) {
+  var def = WEAPONS[w.fruit];
+  var lvlMul = 1 + 0.3 * ((w.level || 1) - 1);
+  var dmg = def.dmg * G.dmgMul * lvlMul;
+  var cd = def.cd * G.cdMul * Math.pow(0.97, (w.level || 1) - 1);
+  if (w.tier === 2) { dmg *= 1.35; cd *= 0.9; }
+  return { dmg: dmg, cd: cd, def: def };
+}
+
+// 合成产物 = 一把武器。优先级（owner 本轮拍板，P1-2）：
+//   1) 出战位没满 → 新建补位（不提前拿空位去升级、也不会在 Lv9 时白吞材料）
+//   2) 位满：同水果且 Lv<9 → 升级
+//   3) 位满：否则同元素且 Lv<9 → 升级
+//   4) 都不满足（都 Lv9 或异类）→ 新武器单发伤害更高就替换最低的那把；更低/相等就转成分数
+// 任何分支都必须有可见结果：新武器 / 升级浮字 / 替换 toast / 「转 +N 分」提示。
+function addWeapon(recipe) {
+  var i, w, col = recipe.elem ? ELEMENTS[recipe.elem].color : FRUIT_BY_ID[recipe.fruit].color;
+
+  // 1) 空位优先补满 2 把
+  if (G.weapons.length < G.weaponMax) {
+    w = makeWeapon(recipe);
+    G.weapons.push(w);
+    return w;
+  }
+
+  // 2)/3) 位满：先找同水果且未满级，再找同元素且未满级
+  var exist = null;
+  for (i = 0; i < G.weapons.length; i++) {
+    if (G.weapons[i].fruit === recipe.fruit && (G.weapons[i].level || 1) < 9) { exist = G.weapons[i]; break; }
+  }
+  if (!exist) {
+    for (i = 0; i < G.weapons.length; i++) {
+      if (G.weapons[i].elem === recipe.elem && (G.weapons[i].level || 1) < 9) { exist = G.weapons[i]; break; }
+    }
+  }
+  if (exist) {
+    var oldDmg = Math.round(weaponStat(exist).dmg);
+    exist.level = Math.min(9, (exist.level || 1) + 1);
+    exist.tier = Math.max(exist.tier, recipe.tier);
+    exist.name = weaponName(exist.fruit, exist.elem, exist.tier);   // P2-3：4 同色升档后名字要带「·改」
+    exist.flash = 0.35;
+    exist.appear = 0.55;
+    toast(exist.name + ' Lv' + exist.level + ' · 单发 ' + oldDmg + ' → ' + Math.round(weaponStat(exist).dmg), '#ffe29e');
+    Audio.cue('upgrade');
+    addRing(warrior.x, GUARD_Y - 20, col, 8, 70, 0.4, 3);
+    return exist;
+  }
+
+  // 4) 都已满级或异类：比较新武器与场上最低单发伤害
+  w = makeWeapon(recipe);
+  var newDmg = weaponStat(w).dmg;
+  var worst = 0, worstDmg = weaponStat(G.weapons[0]).dmg;
+  for (i = 1; i < G.weapons.length; i++) {
+    var wd = weaponStat(G.weapons[i]).dmg;
+    if (wd < worstDmg - 1e-6) { worstDmg = wd; worst = i; }
+  }
+  if (newDmg > worstDmg + 1e-6) {
+    var old = G.weapons.splice(worst, 1)[0];
+    G.weapons.push(w);
+    toast('武器已满 · ' + old.name + ' → ' + w.name, '#ffc487');
+    Audio.cue('replace');
+    return w;
+  }
+  // 新武器更弱（或持平）→ 不替换，转成分数：保证「合了必有收益」
+  var bonus = gainScore(100 * (recipe.tier || 1));
+  addFloater(W / 2, PANEL_Y - 30, '+' + bonus + ' 分', '#ffd93b', 13);
+  toast((G.weapons.every(function (item) { return item.level >= 9; }) ? '武器已满级' : '武器已满') + '，转 +' + bonus + ' 分', '#ffd93b');
+  return null;
+}
+
+function makeWeapon(recipe) {
+  return {
+    fruit: recipe.fruit,
+    elem: recipe.elem,
+    kind: recipe.kind,
+    tier: recipe.tier,
+    level: 1,
+    cd: 0,
+    flash: 0,
+    appear: 0.45,
+    name: weaponName(recipe.fruit, recipe.elem, recipe.tier)
+  };
+}
+
+function nearestEnemy(x, y) {
+  var best = null, bd = 1e9;
+  for (var i = 0; i < ents.enemies.length; i++) {
+    var e = ents.enemies[i];
+    var d = dist2({ x: x, y: y }, e);
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best;
+}
+
+function fireWeapon(w, dt) {
+  var st = weaponStat(w);
+  w.cd -= dt;
+  if (w.cd > 0) return;
+  var target = nearestEnemy(warrior.x, GUARD_Y - 20);
+  if (!target) return;
+  w.cd = st.cd;
+  w.flash = 0.12;
+
+  var ox = warrior.x, oy = GUARD_Y - 16;
+  var ang = Math.atan2(target.y - oy, target.x - ox);
+
+  var fire = function (a, dmgMul) {
+    ents.projectiles.push({
+      x: ox, y: oy,
+      vx: Math.cos(a) * st.def.speed, vy: Math.sin(a) * st.def.speed,
+      speed: st.def.speed,
+      dmg: st.dmg * (dmgMul || 1),
+      r: st.def.pr, elem: w.elem, color: w.elem ? ELEMENTS[w.elem].color : FRUIT_BY_ID[w.fruit].color,
+      pattern: st.def.pattern, pierce: st.def.pierce || 0, splash: st.def.splash || 0,
+      hits: [], life: 2.2, from: w.fruit, tier: w.tier, spin: 0, phase: 0
+    });
+  };
+
+  if (st.def.pattern === 'spread3') {
+    fire(ang, 1); fire(ang - 0.22, 1); fire(ang + 0.22, 1);
+  } else {
+    fire(ang, 1);
+  }
+  Audio.tone(660 + Math.random() * 120, 0.045, 'square', 0.06, 0, 400);
+}
+
+function updateWeapons(dt) {
+  for (var i = 0; i < G.weapons.length; i++) {
+    var w = G.weapons[i];
+    if (w.appear) w.appear = Math.max(0, w.appear - dt);
+    if (w.flash) w.flash = Math.max(0, w.flash - dt);
+    if (G.state === 'battle') fireWeapon(w, dt);
+    else if (w.cd > 0) w.cd = Math.max(0, w.cd - dt * 2);
+  }
+}
+
+// ---------------- 战斗：怪物 ----------------
+function spawnEnemy(type) {
+  var d = ENEMIES[type];
+  var hp = d.hp * WAVES[G.wave - 1].hpMul;
+  var e = {
+    type: type, cls: d.cls, name: d.name, color: d.color,
+    x: rand(38, W - 38), y: -24,
+    hp: hp, hpMax: hp,
+    speed: d.speed, gnaw: d.gnaw, bite: d.bite, r: d.r,
+    score: d.score,
+    latched: false, biting: false,
+    flash: 0, slowT: 0, burn: null, poison: null,
+    phase: rand(0, 6.28), sway: rand(0.4, 1.2),
+    wob: 0
+  };
+  ents.enemies.push(e);
+  addRing(e.x, e.y + 10, d.color, 4, 26, 0.35, 2);
+}
+
+function damageEnemy(e, dmg, elem, src) {
+  var mult = 1;
+  if (elem && ELEMENTS[elem].counter === e.cls) mult = G.counterMul;
+  var real = dmg * mult;
+  e.hp -= real;
+  e.flash = 0.12;
+
+  if (elem === 'fire') e.burn = { dps: dmg * 0.35, t: 3 };
+  else if (elem === 'ice') e.slowT = Math.max(e.slowT, 1.4);
+  else if (elem === 'poison') e.poison = { dps: dmg * 0.25, t: 4 };
+
+  if (mult > 1) {
+    var color = ELEMENTS[elem].color;
+    addFloater(e.x + rand(-6, 6), e.y - e.r - 14, '克制 ' + Math.round(real), color, 13);
+    addRing(e.x, e.y, color, e.r, e.r + 22, 0.22, 3);
+    Audio.cue('counter');
+  } else {
+    if (src) Audio.cue('hit');
+    addFloater(e.x + rand(-5, 5), e.y - e.r - 2, Math.round(real) + '', '#fff', 11);
+  }
+
+  if (e.hp <= 0) killEnemy(e);
+}
+
+function killEnemy(e) {
+  var i = ents.enemies.indexOf(e);
+  if (i >= 0) ents.enemies.splice(i, 1);
+  burst(e.x, e.y, e.color, 12, 1.1, 'dust');
+  addRing(e.x, e.y, '#fff', 4, e.r + 18, 0.3, 2);
+  G.stats.kills++;
+  // 击杀连击：独立于接果连击，只做显示和加分（每次击杀额外 +killCombo×2 分），
+  // 不叠加武器伤害，3 秒无击杀由 step() 清零。
+  G.killCombo++;
+  G.killComboT = KILL_COMBO_WINDOW;
+  if (G.killCombo > G.maxKillCombo) G.maxKillCombo = G.killCombo;
+  var got = gainScore(e.score + G.killCombo * 2);
+  if (G.killCombo >= 3) addFloater(e.x, e.y - e.r - 14, '连杀 ×' + G.killCombo + ' +' + got, '#ff9a8b', 10);
+  Audio.kill();
+}
+
+function updateEnemies(dt) {
+  for (var i = ents.enemies.length - 1; i >= 0; i--) {
+    var e = ents.enemies[i];
+    if (e.flash > 0) e.flash -= dt;
+
+    // 状态效果
+    if (e.burn) {
+      e.hp -= e.burn.dps * dt; e.burn.t -= dt;
+      if (e.burn.t <= 0) e.burn = null;
+      if (Math.random() < dt * 12 && ents.particles.length < 300) {
+        ents.particles.push({ x: e.x + rand(-6, 6), y: e.y + rand(-6, 6), vx: 0, vy: -40, kind: 'spark', angle: 1.57, r: 2.2, color: '#ff7a45', life: 0.4, max: 0.4, g: 0 });
+      }
+    }
+    if (e.poison) {
+      e.hp -= e.poison.dps * dt; e.poison.t -= dt;
+      if (e.poison.t <= 0) e.poison = null;
+      if (Math.random() < dt * 10 && ents.particles.length < 300) {
+        ents.particles.push({ x: e.x + rand(-7, 7), y: e.y + rand(-7, 7), vx: 0, vy: -26, r: 2.4, color: '#a6e04a', life: 0.5, max: 0.5, g: 0 });
+      }
+    }
+    if (e.slowT > 0) e.slowT -= dt;
+    if (e.hp <= 0) { killEnemy(e); continue; }
+
+    var spd = e.speed * (e.slowT > 0 ? 0.55 : 1);
+
+    if (!e.latched) {
+      e.y += spd * dt;
+      e.phase += dt * 2.4;
+      e.x += Math.sin(e.phase) * e.sway * 0.7;
+      if (e.y >= LATCH_Y - e.r * 0.4) {
+        e.y = LATCH_Y - e.r * 0.4;
+        e.latched = true;
+      }
+    } else {
+      // 已抵达树线：优先咬战士，否则啃果树
+      var near = Math.abs(e.x - warrior.x) < 46;
+      e.biting = near;
+      if (near) {
+        G.hp -= e.bite * dt;
+        if (!(G.hurtCueUntil>G.time)) { Audio.hurt(); G.hurtCueUntil = G.time + 0.55; }
+        warrior.hurtT = 0.25;
+        G.flashRed = Math.max(G.flashRed, 0.35);
+        if (Math.random() < dt * 2) shake(2.5);
+        if (G.hp <= 0) { G.hp = 0; lose('战士倒下了'); return; }
+      } else {
+        G.tree -= e.gnaw * dt;
+        if (Math.random() < dt * 6 && ents.particles.length < 300) {
+          ents.particles.push({ x: e.x + rand(-8, 8), y: e.y + rand(-6, 6), vx: rand(-40, 40), vy: rand(-70, -20), kind: 'leaf', angle: e.wob, r: 2, color: '#8ed23a', life: 0.32, max: 0.32, g: 500 });
+        }
+        if (G.tree <= 0) { G.tree = 0; lose('果园被啃光'); return; }
+      }
+      e.wob += dt * 14;
+    }
+  }
+}
+
+// ---------------- 战斗：子弹 ----------------
+function updateProjectiles(dt) {
+  for (var i = ents.projectiles.length - 1; i >= 0; i--) {
+    var p = ents.projectiles[i];
+    p.life -= dt;
+    if (p.life <= 0) { ents.projectiles.splice(i, 1); continue; }
+    p.spin += dt * 12;
+
+    if (p.pattern === 'boomerang') {
+      p.phase += dt;
+      if (p.phase < 0.5) p.vy -= 260 * dt;
+      else p.vy += 1100 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    } else {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+
+    if (p.y < HUD_H - 30 || p.x < -20 || p.x > W + 20 || p.y > PANEL_Y + 20) {
+      ents.projectiles.splice(i, 1); continue;
+    }
+
+    var removeIt = false;
+    for (var j = ents.enemies.length - 1; j >= 0; j--) {
+      var e = ents.enemies[j];
+      if (p.hits.indexOf(e) >= 0) continue;
+      if (dist2(p, e) > (p.r + e.r) * (p.r + e.r)) continue;
+
+      p.hits.push(e);
+      damageEnemy(e, p.dmg, p.elem, p);
+      burst(p.x, p.y, p.color, 5, 0.6, 'spark');
+
+      if (p.splash > 0) {
+        addRing(p.x, p.y, p.color, 6, p.splash, 0.26, 3);
+        for (var k = ents.enemies.length - 1; k >= 0; k--) {
+          var e2 = ents.enemies[k];
+          if (e2 === e) continue;
+          if (dist2(p, e2) < p.splash * p.splash) damageEnemy(e2, p.dmg * 0.55, p.elem, p);
+        }
+      }
+      if (p.pattern === 'pierce' && p.pierce > 0) {
+        p.pierce--;
+      } else if (p.pattern === 'boomerang') {
+        if (p.hits.length >= (p.tier === 2 ? 6 : 4)) removeIt = true;
+      } else {
+        removeIt = true;
+      }
+      if (removeIt) break;
+    }
+    if (removeIt) ents.projectiles.splice(i, 1);
+  }
+}
+
+// ---------------- 战斗：接果 ----------------
+// 第 9 轮：顺序被写死为「本颗用上一次规划的值 → 落进在途 → 再规划下一颗」。
+// 保底（planNextFruit）只改下一颗的预告，不在本颗 spawn 时临时换色。
+function spawnFruit() {
+  var id = G.nextFruit;
+  ents.fruits.push({
+    x: rand(26, W - 26), y: -18, vy: 40, id: id,
+    r: 13, rot: rand(-0.3, 0.3), land: 0, alive: true
+  });
+  G.fruitSpawns++;
+  G.prepSpawnIdx++;
+  var tail = tailGuaranteeOn();      // 保底开/关都在这里取一次（planNextFruit 只查不改）
+  G.nextFruit = planNextFruit();     // 本颗已在在途列表里，才能把它算进「当前最多色」
+  if (tail) G.tailHits++;            // 统计口径：保底实际命中次数，由调用方计数
+}
+
+function slotsAreFull() { return G.slots.length >= G.slotsMax; }
+
+// 分类时间（备战最后 TIDY_TIME 秒）：不再落果、不处理在途果、也不做满格自动合成，
+// 只保留手动「一键合成」，给玩家一个真正不被打断的整理窗口（P2-1）。
+function inTidy() { return G.state === 'prep' && G.phaseT <= TIDY_TIME; }
+
+// 「拒绝接果」状态：满格且凑不出任何配方（例如 2+2+2 / 6 色各一）
+function slotsFullStuck() { return slotsAreFull() && !bestRecipe(); }
+
+// 优先保留对子，同数时保留预告果。只标出建议，丢弃始终由玩家完成。
+function discardHint() {
+  if (G.state !== 'prep' || inTidy() || !slotsFullStuck()) return null;
+  var counts = {}, best = null, min = Infinity;
+  G.slots.forEach(function (s) { counts[s.fruit] = (counts[s.fruit] || 0) + 1; });
+  G.slots.forEach(function (s) {
+    var cost = counts[s.fruit] * 2 + (s.fruit === G.nextFruit ? 1 : 0);
+    if (cost < min) { min = cost; best = s; }
+  });
+  return best;
+}
+
+function onGridStuck() {
+  if (G.toastT > 0 && G.toast === STUCK_HINT) return;   // 已在提示中，不重复刷
+  toast(STUCK_HINT, '#ffb681');
+  Audio.cue('reject');
+}
+
+// 恢复到可接果状态时立即清掉「格子满了」提示，避免提示与实际状态相反（P2-2）
+function clearStuckToast() {
+  if (G.toast === STUCK_HINT) { G.toast = ''; G.toastT = 0; }
+}
+
+// 自动合成：只在「第 slotsMax 格被填入」的那一刻调用一次，
+// 与「合成」按钮共用 bestRecipe 的优先级（4 同色 > 3 同色）。
+// 注意：不要做成每进一颗就合，否则 4 同色这类高级配方永远攒不出来。
+// 整理时间禁用：此时玩家正在手动整理，自动重排会打乱准备保留的材料。
+function autoMergeIfFull() {
+  if (!slotsAreFull()) return false;
+  if (inTidy()) return false;
+  var b = bestRecipe();
+  if (!b) return false;
+  applyRecipe(b.r, b.idx);
+  addFloater(warrior.x, GUARD_Y - 80, '自动合成', '#ffd93b', 12);
+  return true;
+}
+
+function catchFruit(f) {
+  // 已满时拒绝入格，自动合成只在末格填入的一刻触发。
+  if (slotsAreFull()) {
+    cancelDrag();
+    G.stats.rejected = (G.stats.rejected || 0) + 1;
+    burst(f.x, GUARD_Y - 4, FRUIT_BY_ID[f.id].color, 7, 0.7);
+    addFloater(f.x, GUARD_Y - 26, '筐满了', '#e8893f', 12);
+    onGridStuck();
+    return;
+  }
+  cancelDrag();                       // 入格属于槽位变化，取消进行中的拖动（P1-1）
+  G.slots.push(makeSlot(f.id));
+  G.stats.caught++;
+  G.prepCaught.push(f.id);            // 第 9 轮：首备战「4 同出现率」按接到的颜色序列统计
+  // 接果连击：只影响分数倍率，不影响战斗强度
+  G.catchCombo++;
+  if (G.catchCombo > G.maxCatchCombo) G.maxCatchCombo = G.catchCombo;
+  if (G.catchCombo % COMBO_MILESTONE === 0) {
+    toast(G.catchCombo + ' 连！', '#ffd93b');
+    addFloater(warrior.x, GUARD_Y - 96, G.catchCombo + ' 连！', '#ffd93b', 17);
+    Audio.cue('streak');
+  }
+  burst(f.x, GUARD_Y, FRUIT_BY_ID[f.id].color, 6, 0.5);
+  addRing(f.x, GUARD_Y, '#fff', 3, 18, 0.2, 2);
+  Audio.catchFruit(G.slots.length);
+  G.freeUntil = 0;
+  // 自动合成的唯一触发点：格子在这一刻被填满
+  if (slotsAreFull()) autoMergeIfFull();
+  if (slotsAreFull()) onGridStuck();
+  else clearStuckToast();
+}
+
+function updateFruits(dt) {
+  // 整理时间不做任何接果处理：在途果已在进入整理的那一刻被清空（P2-1）
+  if (inTidy()) return;
+  for (var i = ents.fruits.length - 1; i >= 0; i--) {
+    var f = ents.fruits[i];
+    var py = f.y;
+    f.vy += GRAVITY * G.fallMul * dt;
+    f.y += f.vy * dt;
+    f.rot += dt * 1.4;
+
+    // 果筐吸附：快落到接果线时，附近的水果向果筐轻微靠拢（擦边更容易接住）
+    if (f.y > GUARD_Y - 70 && f.y < GUARD_Y) {
+      var dx = warrior.x - f.x;
+      if (dx !== 0 && Math.abs(dx) < CATCH_HALF + 16) {
+        f.x += dx * Math.min(1, dt * 6);
+      }
+    }
+
+    // 接果判定（穿过接果线）
+    if (py < GUARD_Y && f.y >= GUARD_Y && Math.abs(f.x - warrior.x) < CATCH_HALF) {
+      if (slotsFullStuck()) {
+        // 满格且凑不出配方：不再接果，水果落在筐外消失（不算漏接、不扣血）
+        ents.fruits.splice(i, 1);
+        cancelDrag();
+        G.stats.rejected = (G.stats.rejected || 0) + 1;
+        burst(f.x, GUARD_Y - 4, FRUIT_BY_ID[f.id].color, 6, 0.5);
+        addFloater(f.x, GUARD_Y - 24, '筐满了', '#e8893f', 11);
+        onGridStuck();
+        continue;
+      }
+      ents.fruits.splice(i, 1);
+      catchFruit(f);
+      continue;
+    }
+    if (f.y > TREE_Y + 6) {
+      ents.fruits.splice(i, 1);
+      G.stats.missed++;
+      // 漏接只清「接果连击」（击杀连击独立，不受影响）；原本 ≥3 连时给灰色中断反馈
+      var hadCombo = G.catchCombo;
+      G.catchCombo = 0;
+      if (hadCombo >= COMBO_HUD_MIN) {
+        G.comboBreakT = COMBO_BREAK_T;
+        addFloater(f.x, TREE_Y - 22, '连击中断 ×' + hadCombo, '#8fa0b8', 11);
+      }
+      burst(f.x, TREE_Y, FRUIT_BY_ID[f.id].color, 7, 0.5);
+      addFloater(f.x, TREE_Y - 8, '漏了', '#8fa0b8', 11);
+    }
+  }
+}
+
+// ---------------- 合成 / 丢弃 / 大招 ----------------
+// 手动合成与满格自动合成共用这一个执行体（配合 bestRecipe 的同一套优先级）
+function applyRecipe(rec, idx) {
+  cancelDrag();                        // 槽位重排 → 进行中的拖动按 uid 已失效，直接取消（P1-1）
+  var order = idx.slice().sort(function (a, b) { return b - a; });
+  for (var i = 0; i < order.length; i++) G.slots.splice(order[i], 1);
+  G.selection = [];
+  clearStuckToast();
+
+  var filling = G.weapons.length < G.weaponMax;
+  var equipped = addWeapon(rec);
+  G.stats.merged++;
+  if (rec.count === 4) G.stats.merged4 = (G.stats.merged4 || 0) + 1;
+  G.prepMerged++;                      // 本次备战合成过 → 落果保底立即停手
+  G.wait4Cool = G.time + 1.2;          // 「攒 4」副标题 1.2 秒内不切换，防「合了又攒」闪文案
+  gainScore(30);
+
+  // 顿帧 + 果汁喷溅 + 音阶上升
+  G.hitstop = 0.09;
+  var sx = warrior.x, sy = GUARD_Y - 10;
+  var col = FRUIT_BY_ID[rec.fruit].color;
+  burst(sx, sy, col, 26, 1.6);
+  burst(sx, sy, '#ffffff', 8, 1.0, 'spark');
+  addRing(sx, sy, col, 10, 90, 0.45, 4);
+  if (filling && equipped)
+    addFloater(sx, sy - 42, '装备 ' + equipped.name, '#fff4b8', 14);
+  shake(4);
+  Audio.merge(rec.tier);
+}
+
+function doMerge() {
+  if (G.state !== 'prep' && G.state !== 'battle') return;
+  var rec = null, idx = null;
+
+  // 手动点选（次要方式）：选中的必须全是同一种水果
+  if (G.selection.length >= 3) {
+    var sel = [];
+    for (var s = 0; s < G.selection.length; s++) {
+      var sl = G.slots[G.selection[s]];
+      if (sl) sel.push(sl.fruit);
+    }
+    var r = evalRecipe(sel);
+    if (r) { rec = r; idx = G.selection.slice(); }
+  }
+  // 一键合成：按最高优先级自动挑一组（4 同色 > 3 同色）
+  if (!rec) {
+    var b = bestRecipe();
+    if (b) { rec = b.r; idx = b.idx; }
+  }
+  if (!rec) { addFloater(W / 2, PANEL_Y - 26, '同色 3 个才能合成', '#e8893f', 12); return; }
+  applyRecipe(rec, idx);
+}
+
+// 丢弃：拖动把某一格拖出格区松手即丢弃（丢哪一颗由玩家决定）；
+// 「丢弃」按钮保留为备用路径（丢最早一格）。两者都不限次数。
+function discardSlot(i) {
+  if (G.state !== 'prep' && G.state !== 'battle') return false;
+  if (i < 0 || i >= G.slots.length) return false;
+  cancelDrag();                        // 槽位增删 → 取消进行中的拖动（P1-1）
+  var freeing = !!discardHint();
+  var f = G.slots.splice(i, 1)[0].fruit;
+  G.selection = [];
+  G.wait4Cool = G.time + 1.2;          // 与合成共用同一个 1.2 秒文案冷却
+  clearStuckToast();                   // 腾出格子后状态恢复，立刻清掉「格子满了」提示（P2-2）
+  burst(slotRect(i, G.slotsMax).x + 20, 431, FRUIT_BY_ID[f].color, 8, 0.6, 'leaf');
+  if (freeing) {
+    G.freeUntil = G.time + 0.8;
+    Audio.cue('free');
+  } else {
+    addFloater(W / 2, PANEL_Y - 36, '丢弃 ' + FRUIT_BY_ID[f].name, '#dceaff', 12);
+    Audio.tone(220, 0.12, 'sine', 0.2, 0, 140);
+  }
+  return true;
+}
+
+function doDiscard() {
+  return discardSlot(0);
+}
+
+function doUlt() {
+  if (G.state === 'prep') { addFloater(W / 2, PANEL_Y - 26, '备战期不可放大招', '#e8893f', 12); return; }
+  if (G.state !== 'battle') return;
+  if (!canUlt()) { addFloater(W / 2, PANEL_Y - 26, '大招需要至少 ' + ULT_MIN + ' 格', '#e8893f', 12); return; }
+  // 第 9 轮：场上 0 敌人时不消耗格子（原来会白清空全部暂存格，第 1 波开战瞬间手快就是白送材料）
+  if (!ents.enemies.length) { addFloater(W / 2, PANEL_Y - 26, '没有目标', '#e8893f', 12); return; }
+  // 危险态（第 1 波 + 0 武器 + 怪没出齐）第一次按下：只提醒，仍然照放（不禁用、不要二次确认）
+  if (ultRisky() && !G.ultWarned) {
+    G.ultWarned = true;
+    toast('现在放会漏 ' + pendingCount() + ' 只 · 它们会啃树', '#ffb681');
+  }
+  var n = G.slots.length;
+  cancelDrag();                        // 清空全部槽位 → 取消进行中的拖动（P1-1）
+  G.slots.length = 0;
+  G.selection = [];
+  clearStuckToast();
+  G.stats.ults++;
+  G.hitstop = 0.16;
+  shake(14);
+
+  var dmg = ultDamage(n);        // 伤害按消耗格数缩放（≥3 格才可放）
+  for (var i = ents.enemies.length - 1; i >= 0; i--) {
+    damageEnemy(ents.enemies[i], dmg, null, null);
+  }
+  // 眩晕（用减速近似）与清场特效
+  for (var j = 0; j < ents.enemies.length; j++) ents.enemies[j].slowT = 1.6;
+
+  addRing(warrior.x, GUARD_Y - 20, '#ffd93b', 20, 460, 0.7, 8);
+  addRing(warrior.x, GUARD_Y - 20, '#ffffff', 10, 380, 0.5, 4);
+  for (var k = 0; k < 40; k++) burst(rand(0, W), rand(HUD_H, PANEL_Y - 40), pick(['#ffd93b', '#ff7a45', '#a6e04a', '#5ac8ff']), 2, 1.2);
+  addFloater(W / 2, PANEL_Y - 70, '果汁爆发！×' + n + ' 格', '#ffd93b', 20);
+  gainScore(60 + n * 10);
+  Audio.ult();
+}
+
+// ---------------- 主循环 ----------------
+var acc = 0, lastT = 0, timeScale = 1, paused = false;
+
+function step(dt) {
+  G.time += dt;
+  if (G.bannerT > 0) G.bannerT -= dt;
+  if (G.toastT > 0) G.toastT -= dt;
+  // 状态已恢复可接果时，不让「格子满了」的旧提示继续残留（P2-2，兜底）
+  if (G.toast === STUCK_HINT && !slotsFullStuck()) { G.toast = ''; G.toastT = 0; }
+  if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 34);
+  if (G.flashRed > 0) G.flashRed = Math.max(0, G.flashRed - dt * 2);
+  if (G.comboBreakT > 0) G.comboBreakT = Math.max(0, G.comboBreakT - dt);
+  // 击杀连击：3 秒没有新击杀就清零（只影响显示与加分）
+  if (G.killCombo > 0) {
+    G.killComboT -= dt;
+    if (G.killComboT <= 0) { G.killCombo = 0; G.killComboT = 0; }
+  }
+  if (warrior.hurtT > 0) warrior.hurtT -= dt;
+
+  // 粒子/浮字/圆环始终更新
+  for (var i = ents.particles.length - 1; i >= 0; i--) {
+    var pt = ents.particles[i];
+    pt.life -= dt;
+    if (pt.life <= 0) { ents.particles.splice(i, 1); continue; }
+    pt.vy += pt.g * dt;
+    pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+  }
+  for (var i2 = ents.floaters.length - 1; i2 >= 0; i2--) {
+    var fl = ents.floaters[i2];
+    fl.life -= dt; fl.y += fl.vy * dt; fl.vy *= 0.96;
+    if (fl.life <= 0) ents.floaters.splice(i2, 1);
+  }
+  for (var i3 = ents.rings.length - 1; i3 >= 0; i3--) {
+    var rg = ents.rings[i3];
+    rg.t += dt;
+    if (rg.t >= rg.dur) ents.rings.splice(i3, 1);
+  }
+
+  if (G.hitstop > 0) { G.hitstop -= dt; return; }
+
+  // 移动（带加速/减速，跟手但不滑手）
+  if (G.state === 'prep' || G.state === 'battle') {
+    var targetV = warrior.dir * warrior.speed;
+    var rate = warrior.dir !== 0 ? warrior.accel : warrior.decel;
+    if (warrior.vx < targetV) warrior.vx = Math.min(targetV, warrior.vx + rate * dt);
+    else if (warrior.vx > targetV) warrior.vx = Math.max(targetV, warrior.vx - rate * dt);
+    warrior.x = clamp(warrior.x + warrior.vx * dt, 22, W - 22);
+    if ((warrior.x <= 22 && warrior.vx < 0) || (warrior.x >= W - 22 && warrior.vx > 0)) warrior.vx = 0;
+    if (warrior.dir !== 0) warrior.walk += dt * 10;
+    else warrior.walk *= 0.9;
+  }
+
+  if (G.state === 'prep') {
+    G.phaseT -= dt;
+    G.fruitTimer -= dt;
+    // 进入整理时间：停止落果 + 清空在途果（不算漏接、不扣血），提示玩家专心合成
+    if (G.phaseT <= TIDY_TIME && !G.tidyNotified) {
+      G.tidyNotified = true;
+      G.waveReport = null;
+      clearStuckToast();
+      ents.fruits.length = 0;
+      showBanner('整理时间 · 停止落果，专心合成', '#ffd93b');
+      Audio.tone(660, 0.12, 'triangle', 0.22, 0);
+      Audio.tone(990, 0.16, 'triangle', 0.18, 0.1);
+    }
+    if (G.phaseT > TIDY_TIME && G.fruitTimer <= 0) {
+      spawnFruit();
+      G.fruitTimer = G.fruitGap;
+    }
+    updateFruits(dt);
+    updateWeapons(dt);
+    // 「攒 4」首次教学：每局最多 1 次，1.2 秒浮字（条件由 wait4Info 判断，不看提示的玩家也能看到一次）
+    if (!G.waitTaught) {
+      var w4 = wait4Info();
+      if (w4) {
+        G.waitTaught = true;
+        addFloater(warrior.x, GUARD_Y - 66, '再等1颗 = ·改，同槽输出 +50%', '#6ff7c8', 12, 1.2);
+        Audio.tone(880, 0.1, 'triangle', 0.16, 0);
+      }
+    }
+    if (G.phaseT <= 0) startBattle();
+    return;
+  }
+
+  if (G.state === 'battle') {
+    G.phaseT -= dt;
+    G.battleT += dt;
+
+    // 出怪
+    if (G.spawnQueue) {
+      for (var q = 0; q < G.spawnQueue.length; q++) {
+        var sq = G.spawnQueue[q];
+        if (!sq.done && G.battleT >= sq.t) { sq.done = true; spawnEnemy(sq.type); }
+      }
+    }
+    updateFruits(dt);
+    updateWeapons(dt);
+    updateEnemies(dt);
+    updateProjectiles(dt);
+
+    var allSpawned = true;
+    if (G.spawnQueue) for (var q2 = 0; q2 < G.spawnQueue.length; q2++) if (!G.spawnQueue[q2].done) allSpawned = false;
+
+    if (allSpawned && ents.enemies.length === 0 && G.state === 'battle') { endBattle(); return; }
+    if (G.phaseT <= 0 && G.state === 'battle') { endBattle(); return; }
+    return;
+  }
+
+  if (G.state === 'result') {
+    G.dieT += dt;
+    if (G.dieT > 0.9) G.resultShown = true;
+  }
+}
+
+function frame(ts) {
+  requestAnimationFrame(frame);
+  if (!lastT) lastT = ts;
+  var dt = (ts - lastT) / 1000;
+  lastT = ts;
+  if (dt > 0.2) dt = 0.2;
+  if (!paused) {
+    acc += dt * timeScale;
+    var n = 0;
+    while (acc >= STEP && n < MAX_STEPS) { step(STEP); acc -= STEP; n++; }
+    if (acc > STEP * MAX_STEPS) acc = 0;
+  }
+  if (DIAG_ON) diagTick(dt);
+  render(ts / 1000);
+}
+
+// ---------------- 绘制：水果 ----------------
+function gradient(y, h, top, bottom) {
+  var g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, top); g.addColorStop(1, bottom);
+  return g;
+}
+function paint(fill, line, width) {
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (line) { ctx.lineWidth = width || 1; ctx.strokeStyle = line; ctx.stroke(); }
+}
+function oval(x, y, a, b, color, rot, line, width) {
+  ctx.beginPath(); ctx.ellipse(x, y, a, b, rot || 0, 0, 6.284);
+  paint(color, line, width);
+}
+function box(x, y, w, h, r, fill, line, lw) {
+  rrect(x, y, w, h, r); paint(fill, line, lw);
+}
+function shape(points, fill, line, width) {
+  ctx.beginPath(); ctx.moveTo(points[0], points[1]);
+  for (var i = 2; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
+  if (fill) ctx.closePath();
+  paint(fill, line, width);
+}
+function glow(x, y, r, color) {
+  var g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, color); g.addColorStop(1, 'transparent');
+  oval(x, y, r, r, g);
+}
+function sparkle(x, y, r, color) {
+  shape([x,y-r,x+r*.23,y-r*.23,x+r*.8,y,x+r*.23,y+r*.23,x,y+r,x-r*.23,y+r*.23,x-r*.8,y,x-r*.23,y-r*.23],color);
+}
+
+// 以 16 为半径画一次，缓存透明小图。所有格子、飞果和标题共用同一轮廓。
+var fruitArt = {};
+function fruitSprite(id) {
+  var f = FRUIT_BY_ID[id], tile = document.createElement('canvas');
+  tile.width = tile.height = 160;
+  var main = ctx;
+  ctx = tile.getContext('2d');
+  ctx.scale(4, 4); ctx.translate(20, 20); ctx.lineJoin = ctx.lineCap = 'round';
+  var ink = '#242039';
+  function pulp(x, y, r) {
+    var g = ctx.createRadialGradient(x-r*.38, y-r*.5, 0, x,y,r*1.05);
+    g.addColorStop(0,f.light); g.addColorStop(.49,f.color); g.addColorStop(1,f.dark);
+    return g;
+  }
+  ctx.shadowColor = '#090e26a0'; ctx.shadowOffsetY = 5; ctx.shadowBlur = 4;
+  var skin = pulp(0,1,15);
+  if (id === 'banana') {
+    ctx.beginPath(); ctx.moveTo(-14,-6);
+    ctx.bezierCurveTo(-9,3,7,6,11,-11);
+    ctx.lineTo(10,-15); ctx.lineTo(14,-16);
+    ctx.bezierCurveTo(21,14,-9,24,-16,-4);
+    ctx.closePath(); paint(gradient(-6,18,'#fffeb5','#ffbd19'), ink, 1.6);
+    ctx.beginPath(); ctx.moveTo(-11,1); ctx.quadraticCurveTo(5,18,13,-5); paint(null,'#fff28b',2.2);
+    shape([10,-14,14,-15],null,'#764129',3);
+    oval(-14,-4,2,2,'#69402a');
+  } else if (id === 'grape') {
+    [[0,11],[-5,5],[5,5],[-9,-3],[9,-3],[0,-6],[0,1]].forEach(function (p) {
+      oval(p[0],p[1],5.6,5.6,pulp(p[0],p[1],5.6),0,'#391855',1.2);
+      oval(p[0]-1.9,p[1]-2,1.6,1,'#f9e5ff',-.6);
+    });
+  } else {
+    if (id === 'apple') {
+      ctx.beginPath(); ctx.moveTo(0,-10);
+      ctx.bezierCurveTo(-19,-19,-20,9,-7,15);
+      ctx.quadraticCurveTo(-3,16,0,14); ctx.quadraticCurveTo(4,16,7,15);
+      ctx.bezierCurveTo(20,8,19,-19,0,-10); paint(skin,ink,1.6);
+    } else if (id === 'lime') {
+      ctx.rotate(.59);
+      ctx.beginPath(); ctx.moveTo(0,-16);
+      ctx.bezierCurveTo(16,-12,17,10,0,17);
+      ctx.bezierCurveTo(-17,10,-16,-12,0,-16); paint(skin,ink,1.6);
+      ctx.rotate(-.59);
+    } else oval(0,1,14.6,14.6,skin,0,ink,1.6);
+    ctx.shadowColor = 'transparent';
+    oval(-7,-4,4.5,2.2,'#ffffffc9',-.86);
+    oval(-9,1,1.3,1.3,'#ffffffbc');
+    if (id === 'blueberry') {
+      shape([1,-10,4,-8,8,-9,7,-5,9,-2,5,-2,2,0,1,-4,-2,-6,2,-7],'#223568','#91beff',1);
+    } else if (id !== 'apple') {
+      for (var j=0;j<5;j++) oval(3+j*1.65,9-(j%2)*3-j*.7,.9,.9,f.dark);
+    }
+  }
+  ctx.shadowColor = 'transparent';
+  if (id !== 'banana' && id !== 'blueberry' && id !== 'lime') {
+    shape([0,-9,-1,-13,-4,-16],null,'#502920',2.6);
+    oval(5,-14,6.6,3.3,gradient(-18,7,'#c9ff71','#39ae53'),-.52,'#163b36',1.1);
+  }
+  ctx = main;
+  return fruitArt[id] = tile;
+}
+function drawFruit(x, y, r, id, rot, alpha) {
+  ctx.save();
+  if (alpha != null) ctx.globalAlpha *= alpha;
+  ctx.translate(x, y); ctx.rotate(rot || 0);
+  var d = r * 1.25;
+  ctx.drawImage(fruitArt[id] || fruitSprite(id), -d, -d, d*2, d*2);
+  ctx.restore();
+}
+
+// 虫群、快怪与坦克用触角、翅斑、角甲区分。蝗虫王有金冠与分节腹部。
+function drawEnemy(e,t) {
+  var boss = e.type === 'boss', boar = e.type === 'boar', moth = e.type === 'moth';
+  var beetle = e.type === 'beetle', ink = '#21172e', col = e.flash > 0 ? '#fff' : e.color;
+  var phase = t*12 + e.phase, leg = Math.sin(phase)*1.8;
+  ctx.save(); ctx.translate(e.x,e.y);
+  ctx.rotate(e.latched ? Math.sin(e.wob)*.09 : Math.sin(e.phase)*.1);
+  ctx.scale(e.r/12,e.r/12); ctx.lineJoin = ctx.lineCap = 'round';
+  oval(0,6,12,7,'#12142859');
+  for (var s=-1;s<=1;s+=2) {
+    ctx.save(); ctx.scale(s,1);
+    shape([6,4,11,7,12,11+leg*s],null,ink,2);
+    if (boar) {
+      shape([4,-7,13,-12,10,-2],'#d98c74',ink,1.5);
+    } else {
+      shape([3,-6,7,-14,11,-15+leg*.5],null,ink,1.6);
+      oval(11,-15+leg*.5,1.6,1.6,boss?'#ffc459':col,0,ink);
+    }
+    if (moth || boss) {
+      var wing = 7+2*Math.sin(phase*1.8);
+      oval(11,-3,wing,10,boss?'#91d6aaad':'#e3aeff',.74,ink,1.4);
+      oval(14,-6,3.5,4,boss?'#639675':'#a063cd',.6);
+      oval(15,-7,1.6,1.6,'#fff4bb');
+    }
+    ctx.restore();
+  }
+  oval(0,0,moth?8:12,11,gradient(-10,20,col,beetle?'#472e3b':boar?'#6b3a3e':boss?'#234538':col),0,ink,1.7);
+  oval(-3,-6,5,2.5,'#ffffff4d',-.37);
+  if (boss) {
+    shape([-8,-14,-4,-11,0,-17,4,-11,8,-14,6,-7,-6,-7],gradient(-16,9,'#fff597','#ff9927'),ink,1);
+    oval(0,-10,1.5,1.8,'#ff4567');
+    shape([-6,6,0,8,6,6],null,'#bfe960',1.1);
+    shape([-4,9,0,10,4,9],null,'#91ce5e',1);
+  }
+  if (beetle) {
+    shape([-11,0,-3,-4,0,-13,3,-4,11,0,0,3],'#ffa854',ink,1.3);
+    shape([0,3,0,10],null,ink,1.2);
+  }
+  var blink = (t+e.phase)%3.2 < .09;
+  for (var a=-1;a<=1;a+=2) {
+    var x = a*4;
+    oval(x,0,3.15,blink?.45:3.6,boss?'#ffe473':'#fff8de',a*-.32,ink,1);
+    if (!blink) oval(x-a*.55,.75,1.38,2.1,ink);
+    if (boss || boar || beetle) shape([a,-2,7*a,-5],null,ink,1.8);
+    if (boar) shape([5*a,6,10*a,3,8*a,9],'#fff5db',ink,1);
+  }
+  if (boar) {
+    oval(0,6,6,3.8,'#ffad8a',0,ink);
+    oval(-2,6,1,1.7,ink); oval(2,6,1,1.7,ink);
+  } else if (!beetle) shape([-2,5,0,4,2,5],null,ink,1.2);
+  if (e.slowT>0) oval(0,0,13,12,'#65ddff44',0,'#affaff',1);
+  ctx.restore();
+  if (e.hp < e.hpMax || boss) {
+    var bw = e.r*2.25, y = e.y-e.r*1.55-6;
+    box(e.x-bw/2-1,y-1,bw+2,6,3,ink);
+    ctx.fillStyle = e.hp/e.hpMax>.4?'#b0f984':'#ff8861';
+    ctx.fillRect(e.x-bw/2,y,bw*Math.max(0,e.hp/e.hpMax),4);
+  }
+}
+
+// ---------------- 绘制：场景 ----------------
+var backdrop;
+function makeBackdrop() {
+  var main = ctx;
+  backdrop = document.createElement('canvas');
+  backdrop.width = W*2; backdrop.height = H*2;
+  ctx = backdrop.getContext('2d'); ctx.scale(2,2);
+  var g = gradient(0,410,'#111737','#ffbb8d');
+  g.addColorStop(.32,'#23326b'); g.addColorStop(.65,'#7963a0');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  glow(302,142,115,'#ffdc9c6b');
+  oval(302,142,36,36,'#fff6c81a',0,'#fff8d825');
+  oval(302,142,26,26,gradient(116,52,'#ffffeb','#ffd990'));
+  oval(315,153,5,4,'#e5b87552'); oval(307,160,3,2,'#e5b87552');
+  for (var i=1;i<99;i++) {
+    var x=i*149%375,y=i*167%263;
+    if (Math.hypot(x-302,y-142)>30) oval(x,y,i%3*.28+.3,.8,'#fffde08c');
+  }
+  for (var c=0;c<8;c++) {
+    x=c*121%400-10; y=160+c*43%100;
+    oval(x,y,60,3,'#ffc0d224'); oval(x+3,y-4,30,4,'#ffc0d220');
+    oval(x+13,y-7,16,5,'#ffc0d21f');
+  }
+  // 雾中的山脊、针叶林与亮灯小屋
+  for (var j=0;j<3;j++) {
+    ctx.beginPath(); ctx.moveTo(0,430);
+    for (x=0;x<=380;x+=4) {
+      y=285+j*34+Math.sin(x*.021+j*2.5)*27+Math.cos(x*.049+j)*9;
+      ctx.lineTo(x,y);
+    }
+    ctx.lineTo(380,430);
+    paint(gradient(255+j*29,90,['#665c95','#373e78','#20355a'][j],['#ac7899','#756497','#1a4858'][j]));
+  }
+  for (i=0;i<50;i++) {
+    x=i*8; y=342+Math.sin(i*.33)*13;
+    var h=14+(i*19%36);
+    shape([x-10,y+h,x,y-h*.45,x+10,y+h], '#223b5c');
+    shape([x-8,y+h*.4,x,y-h,x+8,y+h*.4], '#223b5c');
+  }
+  for (i=0;i<4;i++) {
+    x=92+i*54; y=332+i*29%22;
+    box(x-11,y,22,20,2,'#343458');
+    shape([x-15,y,x,y-11,x+15,y],'#292846');
+    glow(x,y+7,14,'#ffb96577');
+    box(x-5,y+3,4,6,1,'#ffdf97'); box(x+2,y+3,4,6,1,'#ffdf97');
+  }
+  for (i=0;i<47;i++) oval(i*9,378+8*Math.sin(i),24,23+i%9,'#143749');
+  for (i=0;i<22;i++) box(i*18,369+Math.sin(i*2)*4,6,44,3,'#3a4951');
+  box(0,380,W,5,2,'#344a4a');
+  ctx.fillStyle=gradient(390,100,'#3b7d67','#112639'); ctx.fillRect(0,390,W,H-390);
+  for (i=0;i<123;i++) {
+    x=(i*131)%380; y=388+i*31%90;
+    oval(x,y,4+i%8,1.2,i%2?'#99e8a721':'#0d233736');
+    if (i%3===0) shape([x-5,y-5,x,y-2,x+3,y-8,x+2,y], '#70af748a');
+  }
+  ctx=main;
+}
+function drawSky(t) {
+  if (!backdrop) makeBackdrop();
+  ctx.drawImage(backdrop,0,0,W,H);
+  for (var i=0;i<15;i++) {
+    var tw = Math.sin(t*1.7+i*1.31);
+    sparkle(16+i*97%348,18+i*71%228,2+tw*1.5,'#fff4be');
+    var x=i*131%W+Math.sin(i+t)*5,y=351+Math.cos(t*.8+i)*8+i*17%56;
+    ctx.globalAlpha=.54+.4*tw;
+    oval(x,y,3,3,'#ccf87838'); oval(x,y,1.15,1.15,'#fcffbd');
+  }
+  ctx.globalAlpha=1;
+}
+function drawTrees() {
+  var ratio = G.tree/G.treeMax, hue = Math.max(12,ratio*143);
+  var dark='hsl('+hue+',47%,19%)', mid='hsl('+hue+',49%,32%)', light='hsl('+hue+',49%,53%)';
+  for (var i=0;i<3;i++) {
+    var tx=62+i*125, sway=Math.sin(G.time*1.7+i*2);
+    ctx.save(); ctx.translate(tx,TREE_Y);
+    oval(0,-4,29,5,'#0c1e32a9');
+    shape([-12,-4,-5,-20,-6,-44,6,-44,6,-22,12,-4], '#784735','#2a2632',2);
+    shape([1,-6,3,-29,16,-43],null,'#be8251',3);
+    shape([-1,-19,-18,-40],null,'#613937',5);
+    ctx.translate(sway*1.4,-54); ctx.rotate(sway*.03);
+    oval(0,0,33,26,dark,0,'#132c39',2);
+    for (var j=0;j<6;j++) {
+      var x=[-21,19,-6,11,-14,2][j],y=[4,3,-15,-12,-4,0][j];
+      oval(x,y,15,15,gradient(y-15,30, j>1?light:mid, j>1?mid:dark));
+      oval(x+7,y-10,4,1.7,'#e6ffba68',-.45);
+      oval(x+1,y-9,2,1.2,'#edff9b63',.38);
+    }
+    if (ratio>.3) {
+      for (j=0;j<3;j++) {
+        x=-20+20*j; y=j===1?-7:7;
+        drawFruit(x+sway,y+Math.sin(j+G.time)*1.5,5,['orange','apple','grape'][i],sway*.18);
+      }
+    }
+    if (ratio<.45) shape([-7,12,3,24,-4,34,0,44],null,'#ffb270',2);
+    ctx.restore();
+  }
+}
+function drawWarrior() {
+  var bob = warrior.dir ? Math.abs(Math.sin(warrior.walk))*2 : Math.sin(G.time*2.4);
+  var sw = Math.sin(warrior.walk)*4, ink='#221e39', skin='#ffdaaa';
+  ctx.save(); ctx.translate(warrior.x,GUARD_Y);
+  oval(0,21,20,4,'#0a1826a8');
+  for (var i=-1;i<=1;i+=2) {
+    box(i*6-4+sw*i,8,8,12,3,'#255a86',ink,1.5);
+    box(i*7-5+sw*i,15,10,6,3,'#9f5937',ink,1.5);
+  }
+  ctx.translate(0,bob);
+  var side=warrior.dir===-1?1:-1;
+  shape([0,-10,24*side,-12+2*bob,18*side,-6,26*side,-3+2*bob,3*side,-2],'#fa5850',ink,1.5);
+  box(-11,-12,22,26,8,warrior.hurtT>0?'#ff876d':'#36c6d7',ink,2);
+  oval(0,-19,13,13,'#653134',0,ink,1.8);
+  oval(0,-17,11,9,skin,0,ink,1.4);
+  for (var s=-1;s<=1;s+=2) {
+    oval(4*s+warrior.dir,-17,1.55,G.time%3.4<.12?.4:2.35,ink);
+    oval(7*s,-14,2,1,'#fc9281');
+  }
+  shape([-2,-13,0,-12,2,-13],null,ink,1);
+  box(-11,-36,22,14,7,gradient(-36,14,'#fff588','#e9a339'),ink,1.7);
+  box(-11,-29,22,5,2,'#e94350');
+  oval(0,-24,17,3,'#ffdb6e',0,ink,1.6);
+  oval(7,-35,6,3,'#96db55',-.62,ink,1.3);
+  box(-10,-10,20,5,2,'#ff6149',ink,1);
+  // 竹筐编纹
+  shape([-20,0,20,0,14,13,-14,13],gradient(0,13,'#ffa946','#a95729'),ink,2);
+  for (var k=-2;k<=2;k++) shape([k*7,1,k*5,12],null,'#fcbd62',1.6);
+  shape([-17,7,17,7],null,'#8c4d2c',1.4);
+  box(-21,-3,42,5,2.5,'#ffdc87',ink,1.5);
+  oval(-16,-3,4,4,skin,0,ink,1.4); oval(16,-3,4,4,skin,0,ink,1.4);
+  ctx.restore();
+}
+
+function drawProjectile(p) {
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  var col = p.color;
+
+  if (p.pattern === 'boomerang') {
+    ctx.rotate(p.spin * 1.6);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(0, 0, p.r + 2, 0.4, Math.PI - 0.2);
+    ctx.arc(0, 0, p.r - 1, Math.PI - 0.2, 0.4, true);
+    ctx.closePath(); ctx.fill();
+  } else {
+    ctx.rotate(Math.atan2(p.vy, p.vx) + Math.PI / 2);
+    shape([-p.r,1,0,p.r*4,p.r,1],gradient(1,p.r*4,col,'transparent'));
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(0, 0, p.r, 0, 6.2832); ctx.fill();
+    if (p.elem) {
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = ELEMENTS[p.elem].color;
+      ctx.beginPath(); ctx.arc(0, -1, p.r * 1.7, 0, 6.2832); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(0, -p.r * 0.3, p.r * 0.38, 0, 6.2832); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ---------------- 绘制：HUD ----------------
+function drawHud() {
+  ctx.fillStyle=gradient(0,HUD_H,'#192849','#101932');
+  ctx.fillRect(0,0,W,HUD_H);
+  text('第 '+G.wave+' / '+MAX_WAVE+' 波',12,14,14,'#f3f7ff');
+  text('分数  '+G.score,156,14,14,'#ffdc79','center');
+  var ch=comboHudInfo();
+  if (ch.visible) text(ch.text,316,14,ch.size,ch.color,'right');
+  UI.muted=MUTE_HIT;
+  oval(348,22,16,16,Audio.muted?'#433449':'#254560',0,'#6494ab');
+  text(Audio.muted?'静':'♪',348,22,Audio.muted?13:18,'#e0f7ff','center');
+  function meter(x,label,value,max,color) {
+    var ratio=clamp(value/max,0,1);
+    text(label+' '+Math.ceil(value),x,35,11,'#e3f4ff');
+    box(x+56,30,91,10,5,'#070e22');
+    var width=91*ratio;
+    if (width) {
+      box(x+56,30,width,10,Math.min(5,width/2),ratio>.35?color:'#ff635d');
+      if (width>6) box(x+59,31,width-6,2,1,'#ffffff66');
+    }
+  }
+  meter(12,'生命',G.hp,G.hpMax,'#59dfbb');
+  meter(171,'果树',G.tree,G.treeMax,'#aaca56');
+  var prep=G.state==='prep', tidy=inTidy(), color=prep?'#6be3f8':'#ffac75';
+  var width=(W-24)*clamp(G.phaseT/G.phaseDur,0,1);
+  box(12,46,W-24,5,2.5,'#080d20');
+  if (width>0) box(12,46,width,5,Math.min(2.5,width/2),color);
+  if (prep) {
+    var tw=(W-24)*TIDY_TIME/PREP_TIME;
+    box(12,46,tw,5,2.5,'#ffd46155');
+    box(12,46,Math.min(tw,width),5,Math.min(2.5,width/2),'#ffd461');
+    box(11+tw,44,2,9,1,'#fff2bb');
+  }
+  text((prep?(tidy?'整理':'备战'):'战斗')+'  '+Math.ceil(Math.max(0,G.phaseT))+'s',12,61,12,tidy?C.gold:color);
+  if (tidy) text('停止落果 · 专心合成',174,61,11,'#ffe086','center');
+  else if (prep) {
+    drawFruit(136,61,7,G.nextFruit);
+    text('下一颗  '+FRUIT_BY_ID[G.nextFruit].name,149,61,11,'#ccdbf8');
+  } else {
+    var pending=0;
+    for (var i=0;i<G.spawnQueue.length;i++) if (!G.spawnQueue[i].done) pending++;
+    text('场上 '+ents.enemies.length+'   待出 '+pending,174,61,11,'#d0dcff','center');
+  }
+  if (!prep && G.killCombo>=2) text('连杀 ×'+G.killCombo,363,61,12,'#ffab94','right');
+  else if (G.catchCombo>=COMBO_HUD_MIN) text('得分 ×'+comboMul().toFixed(2),363,61,11,'#ffdc79','right');
+}
+
+// ---------------- 绘制：底部面板 ----------------
+var UI = { slots: [], weapons: [], buttons: {}, banner: null, cards: [], restart: null, start: null, muted: null };
+
+function slotRect(i, n) {
+  var gap = n >= 7 ? 4 : 5;
+  // 高度固定 48（触控基线）；宽度随格数自适应，6 格时 52 宽，8 格时约 39 宽
+  var w = n === 7 ? 48 : Math.min(52, (W - 36 - gap * (n - 1)) / n);
+  var total = n * w + (n - 1) * gap;
+  var x0 = (W - total) / 2;
+  return { x: x0 + i * (w + gap), y: SLOT_TOP, w: w, h: SLOT_H };
+}
+
+function weaponCard(i) {
+  var w=G.weapons[i];
+  if (!w) return null;
+  return { name:w.name, duplicate:i>0 && w.fruit===G.weapons[0].fruit,
+    level:w.level, max:w.level>=9, enhanced:w.tier===2,
+    damage:Math.round(weaponStat(w).dmg), counter:ELEMENTS[w.elem].tag };
+}
+function drawPanel() {
+  ctx.fillStyle=gradient(PANEL_Y,H-PANEL_Y,'#213454','#10192d');
+  ctx.fillRect(0,PANEL_Y,W,H-PANEL_Y);
+  UI.weapons.length=0;
+  for (var i=0;i<2;i++) {
+    var x=10+180*i,w=G.weapons[i],card=weaponCard(i);
+    UI.weapons.push({x:x,y:461,w:175,h:32});
+    box(x,461,175,32,8,w?'#12223e':'#172842',w && w.appear>0?'#fff6b2':'#39506b');
+    if (!w) {
+      text(i?'出战位 Ⅱ · 空':'出战位 Ⅰ · 空',x+88,477,12,'#8ba5c6','center');
+      continue;
+    }
+    var col=ELEMENTS[w.elem].color;
+    box(x+1,466,3,22,1.5,col);
+    drawFruit(x+20,477,11+w.appear*4,w.fruit);
+    text(card.name,x+36,470,11.5,card.enhanced?'#ffe087':'#f7fcff');
+    if (card.duplicate) {
+      box(x+117,463,18,14,4,'#ffce64');
+      text('Ⅱ',x+126,470,12,'#2c2742','center');
+    }
+    text('Lv'+card.level,x+165,470,11,card.max?'#ffda5f':'#b2cef0','right');
+    text('单发 '+card.damage,x+36,485,11,'#cde2ff');
+    text(card.counter+' ×'+G.counterMul.toFixed(1),x+165,485,11,col,'right');
+    if (w.flash>0) box(x+5,492,165,1,0.5,'#fff8c0');
+  }
+  var n=G.slotsMax, stuck=slotsFullStuck(), advice=discardHint();
+  var free=!stuck && G.freeUntil>G.time && !slotsAreFull() && G.state==='prep' && !inTidy();
+  var tip=advice?'建议拖走 '+FRUIT_BY_ID[advice.fruit].name+' ↑':free?'已腾格 · 可继续接果':
+    G.state==='battle'?'火克虫群 · 冰克快怪 · 毒克坦克':inTidy()?'可留果到下波或用于大招':'拖出丢弃 · 拖回取消';
+  ctx.fillStyle='#101a30ed'; ctx.fillRect(0,440,W,20);
+  text('暂存 '+G.slots.length+' / '+n,12,450,11.5,advice?'#ffb283':'#cce5f9');
+  text(tip,363,450,11.5,advice?'#ffc49c':free?'#70f4be':'#cce5f9','right');
+
+  UI.slots.length = 0;
+  // 一键合成：手动选中优先；没选/选错则自动挑最优配方，并高亮将消耗的那组水果
+  var auto = bestRecipe();
+  var hint = null, hl = null;
+  if (G.selection.length >= 3) {
+    var sel = [];
+    for (var s = 0; s < G.selection.length; s++) {
+      var sl2 = G.slots[G.selection[s]];
+      if (sl2) sel.push(sl2.fruit);
+    }
+    var rr = evalRecipe(sel);
+    if (rr) { hint = recipeLabel(rr); hl = G.selection.slice(); }
+    else if (auto) { hint = recipeLabel(auto.r); hl = auto.idx; }
+    else hint = '配方无效';
+  } else if (auto) {
+    hint = recipeLabel(auto.r);
+    hl = auto.idx;
+  }
+
+  // 「攒 4」提示（第 9 轮）：合成/丢弃后 1.2 秒内不切换文案，避免「合了又攒」闪字。
+  // 只改副标题与那 3 格的描边颜色，不拦合成、不加二次确认。
+  var pulse = 0.5 + 0.45 * Math.sin(G.time * 7);
+  var w4 = (G.time >= G.wait4Cool) ? wait4Info() : null;
+  var wait4Sub = w4 ? (G.weapons.length ? '还差1颗 · 4连·改' : '等4连 = 第一把·改') : null;
+  if (w4 && G.selection.length < 3) hl = w4.idx;
+  var hlGold = 'rgba(255,240,150,' + pulse + ')';
+  var hlTeal = 'rgba(111,247,200,' + pulse + ')';
+  var hlColor = w4 ? hlTeal : hlGold;
+  var hlFill = w4 ? 'rgba(111,247,200,0.10)' : 'rgba(255,217,59,0.10)';
+
+  for (var j = 0; j < n; j++) {
+    var sr = slotRect(j, n);
+    UI.slots.push(sr);
+    // 正在被拖动的那一格先「空出来」，水果跟着手指画（按 uid 认，不按下标）
+    var cell = G.slots[j] || null;
+    var fruitId = cell ? cell.fruit : null;
+    if (drag && drag.moved && cell && cell.uid === drag.uid) fruitId = null;
+    var selected = G.selection.indexOf(j) >= 0;
+    var inAuto = hl != null && hl.indexOf(j) >= 0;
+    ctx.fillStyle = gradient(sr.y,sr.h,'#0c182d','#162642');
+    rrect(sr.x, sr.y, sr.w, sr.h, 8); ctx.fill();
+    if (inAuto && !selected) {
+      ctx.fillStyle = hlFill;
+      rrect(sr.x, sr.y, sr.w, sr.h, 8); ctx.fill();
+    }
+    if (selected) {
+      ctx.strokeStyle = C.slotSel; ctx.lineWidth = 2.4;
+      rrect(sr.x + 1, sr.y + 1, sr.w - 2, sr.h - 2, 7); ctx.stroke();
+    } else if (inAuto) {
+      ctx.strokeStyle = hlColor; ctx.lineWidth = 2.2;
+      rrect(sr.x + 1, sr.y + 1, sr.w - 2, sr.h - 2, 7); ctx.stroke();
+    } else if (fruitId) {
+      ctx.strokeStyle = FRUIT_BY_ID[fruitId].dark; ctx.lineWidth = 1;
+      rrect(sr.x, sr.y, sr.w, sr.h, 8); ctx.stroke();
+    }
+    if (advice && cell && advice.uid === cell.uid) {
+      box(sr.x+2,sr.y+2,sr.w-4,sr.h-4,6,'#ff995020','#ffac77',2);
+      var ax=sr.x+9,ay=sr.y+10-pulse*2;
+      shape([ax-4,ay,ax,ay-4,ax+4,ay],null,'#ffe1b7',2);
+    } else if (free && j===G.slots.length) {
+      box(sr.x+1,sr.y+1,sr.w-2,sr.h-2,7,'#52ffba30','#85ffd7',1.6);
+    }
+    if (fruitId) {
+      drawFruit(sr.x + sr.w / 2, sr.y + sr.h / 2, 15, fruitId, Math.sin(j * 2 + G.time * 1.5) * 0.1);
+      if (selected) {
+        text(String(G.selection.indexOf(j) + 1), sr.x + sr.w - 8, sr.y + 9, 9, C.slotSel, 'center');
+      }
+    } else {
+      ctx.strokeStyle = '#26313f'; ctx.lineWidth = 1;
+      rrect(sr.x + 6, sr.y + 6, sr.w - 12, sr.h - 12, 6); ctx.stroke();
+    }
+  }
+
+  // 满格提示（按实际格子排布画框；凑不出配方时红色闪烁，仍可合成时金色）
+  if (G.slots.length >= n && (!stuck || advice)) {
+    var a = 0.35 + 0.35 * Math.sin(G.time * 10);
+    var sFirst = slotRect(0, n), sLast = slotRect(n - 1, n);
+    ctx.strokeStyle = stuck ? 'rgba(232,67,63,' + a + ')' : 'rgba(255,217,59,' + a + ')';
+    ctx.lineWidth = 2;
+    rrect(sFirst.x - 2, sFirst.y - 2, (sLast.x + sLast.w) - sFirst.x + 4, sFirst.h + 4, 9); ctx.stroke();
+  }
+
+  // ---- 按钮（拇指热区：58px 高，手机整屏缩放后仍 ≥48 CSS px） ----
+  var by = 548, bh = 58;
+  var bx = 12, bw1 = 120, bw2 = 95, bw3 = 120;
+  var canM = hint != null || G.selection.length > 0;
+  drawButton('merge', bx, by, bw1, bh, '合成', wait4Sub || hint || '同色 3/4 个', canM, '#2f7a46', '#4dd07a');
+  drawButton('discard', bx + bw1 + 8, by, bw2, bh, '丢弃', G.slots.length ? '丢最早一颗' : '—', G.slots.length > 0, '#5a3a2a', '#e8893f');
+  // 大招副标题：第 1 波 0 武器时先教时机（还差 N 只 / 可以放了），其余情况照旧显示群伤
+  var wi = ultWaveInfo();
+  var wave1Safe = G.state === 'battle' && G.wave === 1 && G.weapons.length === 0;
+  var ultReady = wave1Safe && wi.pending === 0 && canUlt();   // 灰按钮（<3 格）时不再喊「可以放了」
+  var ultSub = ultSubText();
+  drawButton('ult', bx + bw1 + 8 + bw2 + 8, by, bw3, bh, '大招', ultSub, canUlt(), '#5a4a10', '#ffd93b');
+  if (ultReady) {
+    // 出齐后的正向提示：按钮描边闪金色（不新增浮层，只在既有按钮上描边）
+    var ug = 0.45 + 0.35 * Math.sin(G.time * 6);
+    ctx.strokeStyle = 'rgba(255,217,59,' + ug + ')'; ctx.lineWidth = 2.4;
+    rrect(bx + bw1 + 8 + bw2 + 8 - 1, by - 1, bw3 + 2, bh + 1, 12); ctx.stroke();
+  }
+
+  // ---- 底栏（开始战斗也是大热区：高度 48，满足触控基线） ----
+  var banY = BANNER_Y, banH = BANNER_H;
+  var prepTidy = G.state === 'prep' && G.phaseT <= TIDY_TIME;
+  UI.banner = { x: 12, y: banY, w: W - 24, h: banH };
+  if (G.state === 'prep') {
+    box(12,banY,W-24,banH,10,gradient(banY,banH,prepTidy?'#986327':'#177d79',prepTidy?'#664222':'#11515a'),prepTidy?'#ffe395':'#5bd0bd');
+    text('开始战斗 ▶', W / 2, banY + banH / 2 - 6, 16, '#fff', 'center');
+    text(prepTidy ? '整理时间 · 停止落果，专心合成（点「合成」）' : '或等待 ' + Math.ceil(Math.max(0, G.phaseT)) + ' 秒自动开战',
+      W / 2, banY + banH / 2 + 11, 10, prepTidy ? '#ffd93b' : 'rgba(255,255,255,0.75)', 'center');
+  } else if (G.state === 'battle') {
+    ctx.fillStyle = '#1d2735';
+    rrect(12, banY, W - 24, banH, 10); ctx.fill();
+    var battleLine1;
+    if (G.weapons.length) battleLine1 = '自动攻击中 · 左右移动躲开啃咬';
+    else if (wi.pending > 0 && G.wave === 1) battleLine1 = '第 1 波 · 等 ' + wi.total + ' 只出齐再放大招（还差 ' + wi.pending + ' 只）';
+    else if (ultReady) battleLine1 = '第 1 波 · 敌已出齐，大招可以放了';
+    else battleLine1 = '暂无武器 · 可用大招或走位护树';
+    text(battleLine1, W/2,banY+15,13,'#f4fbff','center');
+    text('清场提前结算 · 超时每只残敌扣 3 点耐久',W/2,banY+34,11,'#ffcb98','center');
+  }
+  if (drag && drag.moved && drag.fruit) {
+    drawFruit(drag.x, drag.y, 16, drag.fruit);
+    if (!inSlotsRow(drag.x,drag.y)) {
+      var dx=clamp(drag.x,42,W-42), dy=drag.y<50?drag.y+33:drag.y-34;
+      box(dx-36,dy-11,72,22,7,'#6a2236','#ff9b91');
+      text('松手丢弃',dx,dy,12,'#fff0e2','center');
+    }
+  }
+}
+
+function drawButton(id, x, y, w, h, title, sub, enabled, bg, accent) {
+  UI.buttons[id] = { x: x, y: y, w: w, h: h, enabled: !!enabled };
+  var top = {merge:'#248765',discard:'#99523c',ult:'#a26c17'}[id];
+  box(x,y,w,h,11,'#080e1b');
+  box(x+.5,y+.5,w-1,h-4,10,gradient(y,h,enabled?top:'#293a57',enabled?bg:'#1d2b42'),enabled?accent:'#405672');
+  if (enabled) box(x+10,y+3,w-20,1.6,.8,'#ffffff44');
+  text(title,x+w/2,y+19,16,enabled?'#fff':'#9eb2cb','center');
+  text(sub,x+w/2,y+39,11,enabled?'#fff7e4':'#91a6c0','center');
+}
+
+// ---------------- 绘制：浮层 ----------------
+function overlayBg(alpha) {
+  ctx.fillStyle = 'rgba(6,10,16,' + (alpha || 0.82) + ')';
+  ctx.fillRect(0, 0, W, H);
+}
+
+function primaryButton(y,label) {
+  var x=62,w=W-124;
+  box(x,y+5,w,54,18,'#973f27','#2b1d34',2);
+  box(x,y,w,54,18,gradient(y,54,'#ffe68d','#ffa529'),'#fff2af',2);
+  box(x+16,y+4,w-32,3,1.5,'#fff9b7');
+  text(label,W/2,y+28,21,'#562d21','center');
+  sparkle(x+26,y+27,6+2*Math.sin(G.time*3),'#fff9cb');
+  sparkle(W-x-26,y+27,6+2*Math.sin(G.time*3),'#fff9cb');
+  return {x:x,y:y,w:w,h:54};
+}
+function headline(label,y,size,win) {
+  ctx.save();
+  ctx.font='900 '+size+'px '+FONT;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.strokeStyle='#271b3d'; ctx.lineJoin='round'; ctx.lineWidth=7;
+  ctx.strokeText(label,W/2,y+4);
+  ctx.fillStyle=win?'#ba542b':'#812e4a'; ctx.fillText(label,W/2,y+4);
+  ctx.strokeText(label,W/2,y-1);
+  ctx.fillStyle=gradient(y-size/2,size,'#fffbe1',win?'#ffbe36':'#ff928e');
+  ctx.fillText(label,W/2,y-1); ctx.restore();
+}
+function drawTitle() {
+  drawSky(G.time);
+  headline('果园守卫',67,48,true);
+  text('接住水果   ·   合成装备   ·   守住八波',W/2,114,13,'#fff6d5','center');
+  // 放大守卫作封面，不修改游戏坐标
+  ctx.save(); ctx.translate(W/2,194); ctx.scale(1.77,1.77);
+  ctx.translate(-warrior.x,-GUARD_Y); drawWarrior(); ctx.restore();
+  for (var i=0;i<6;i++) {
+    var x=[36,81,120,255,294,339][i];
+    var y=[189,157,204,205,164,202][i]+Math.sin(G.time*2+i)*4;
+    drawFruit(x,y,17+i%2*2,FRUITS[i].id,Math.sin(G.time*1.3+i)*.22);
+  }
+  box(20,242,335,207,20,'#101932e8','#8898cb',1.4);
+  var tips=[
+    ['按住左半屏或右半屏移动接果','满格自动合成，合不出就拖走一颗'],
+    ['3 同色合成武器，4 同色出「·改」','·改：同槽输出 +50%（单发+35%、攻速+11%）'],
+    ['战斗自动攻击，留 3 格可放大招','躲开啃咬，保护战士和果树']
+  ];
+  for (var n=0;n<3;n++) {
+    var ry=270+n*55;
+    oval(49,ry+7,13,13,'#254361',0,'#6bcabf');
+    text(''+(n+1),49,ry+7,14,'#91ffe1','center');
+    text(tips[n][0],75,ry,14,'#fff7dc');
+    text(tips[n][1],75,ry+21,12,'#b9cde8','left','normal');
+  }
+  var types=[ELEMENTS.fire,ELEMENTS.ice,ELEMENTS.poison];
+  for (var k=0;k<3;k++) {
+    box(34+k*105,411,97,25,9,'#283652');
+    text(types[k].name+types[k].tag,82+k*105,424,12,types[k].color,'center');
+  }
+  UI.start=primaryButton(475,'开始游戏');
+  text('备战 15 秒   /   战斗 25 秒',W/2,565,13,'#e4f2ff','center');
+  text('备战最后 4 秒停止落果，专心合成',W/2,591,12,'#b5cde1','center');
+}
+function drawUpgrade() {
+  overlayBg(.54);
+  headline('第 '+G.wave+' 波守住！',77,29,true);
+  if (G.waveReport) text(G.waveReport.text,W/2,117,13,'#ffdd94','center');
+  text('选择一项强化',W/2,153,15,'#fff','center');
+  UI.cards.length=0;
+  for (var i=0;i<G.upgradeChoices.length;i++) {
+    var u=G.upgradeChoices[i],y=187+i*115;
+    UI.cards.push({x:26,y:y,w:323,h:98,i:i});
+    box(26,y,323,98,16,gradient(y,98,'#293f60','#17273f'),'#6498aa');
+    oval(64,y+49,21,21,'#12304b',0,'#57c4b3');
+    drawFruit(64,y+49,15,['apple','lime','blueberry'][i],.16*Math.sin(G.time*2+i));
+    text(u.name,102,y+35,18,'#ffde97');
+    text(u.desc,102,y+65,13,'#e0edfc','left','normal');
+    text('›',322,y+49,26,'#9ae9d2','center');
+  }
+  text('强化在第 3、6 波结束后出现',W/2,569,12,'#cee8fe','center');
+}
+
+// 结算条目（drawResult 与自测共用）：「最大连击」有才显示
+function resultRows() {
+  var rows = [
+    ['到达波次', G.wave + ' / ' + MAX_WAVE],
+    ['最终分数', String(G.score)],
+    ['击杀总数', String(G.stats.kills)],
+    ['合成次数', String(G.stats.merged)],
+    ['大招次数', String(G.stats.ults)],
+    ['接果 / 漏接', G.stats.caught + ' / ' + G.stats.missed]
+  ];
+  if (G.maxCatchCombo > 0) rows.push(['最大连击', G.maxCatchCombo + ' 连']);
+  return rows;
+}
+
+function drawResult() {
+  var r=G.result,win=r.win;
+  overlayBg(.54);
+  headline(win?'守住果园！':'守卫失败',74,35,win);
+  text(win?'八波防线守住了':r.reason,W/2,119,15,'#fff3da','center');
+  if (G.waveReport) text(G.waveReport.text,W/2,146,13,'#ffda89','center');
+  drawFruit(W/2,193,26,win?'orange':'apple',Math.sin(G.time*2)*.18);
+  box(36,236,303,252,17,'#101d36ed','#7999b4');
+  var rows=resultRows();
+  for (var i=0;i<rows.length;i++) {
+    var y=262+i*33;
+    if (i%2===0) box(47,y-14,281,28,7,'#ffffff0e');
+    text(rows[i][0],65,y,14,'#bbd0ed','left','normal');
+    text(rows[i][1],310,y,15,i===1?'#ffdf83':'#eef6ff','right');
+  }
+  if (G.resultShown) {
+    UI.restart=primaryButton(516,'再来一局');
+    text('点击任意处立即重开',W/2,608,12,'#c4ddf9','center');
+  }
+}
+
+// ---------------- 绘制：总装 ----------------
+function render(t) {
+  ctx.setTransform(viewScale * viewDpr, 0, 0, viewScale * viewDpr, 0, 0);
+  ctx.fillStyle = '#0a0f16';
+  ctx.fillRect(0, 0, W, H);
+
+  if (G.state === 'title') { drawTitle(); return; }
+  if (G.state === 'result' || G.state === 'upgrade') {
+    drawSky(t);
+    if (G.state === 'result') drawResult(); else drawUpgrade();
+    return;
+  }
+
+  ctx.save();
+  drawSky(t);
+  var shx = 0, shy = 0;
+  if (G.shake > 0.2) { shx = (Math.random() * 2 - 1) * G.shake * 0.55; shy = (Math.random() * 2 - 1) * G.shake * 0.55; }
+  ctx.translate(shx, shy);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, HUD_H, W, PANEL_Y - HUD_H); ctx.clip();
+
+  drawTrees();
+
+  // 圆环
+  for (var ri = 0; ri < ents.rings.length; ri++) {
+    var rg = ents.rings[ri];
+    var k = rg.t / rg.dur;
+    ctx.globalAlpha = 1 - k;
+    ctx.strokeStyle = rg.color;
+    ctx.lineWidth = rg.lw * (1 - k * 0.6);
+    ctx.beginPath(); ctx.arc(rg.x, rg.y, rg.r0 + (rg.r1 - rg.r0) * k, 0, 6.2832); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  // 水果
+  for (var fi = 0; fi < ents.fruits.length; fi++) {
+    var f = ents.fruits[fi];
+    drawFruit(f.x, f.y, f.r, f.id, f.rot);
+  }
+
+  // 怪物
+  for (var ei = 0; ei < ents.enemies.length; ei++) drawEnemy(ents.enemies[ei], t);
+
+  drawWarrior();
+
+  // 子弹
+  for (var pi = 0; pi < ents.projectiles.length; pi++) drawProjectile(ents.projectiles[pi]);
+
+  // 粒子
+  for (var pp = 0; pp < ents.particles.length; pp++) {
+    var pt = ents.particles[pp];
+    ctx.globalAlpha = clamp(pt.life / pt.max, 0, 1);
+    var angle = pt.angle || 0, radius = pt.r;
+    if (pt.kind === 'leaf') oval(pt.x, pt.y, radius * 1.7, radius * 0.66, pt.color, angle + pt.life * 8);
+    else if (pt.kind === 'spark') oval(pt.x, pt.y, radius * 2, radius * 0.32, pt.color, angle);
+    else if (pt.kind === 'dust') {
+      ctx.globalAlpha *= 0.59;
+      oval(pt.x, pt.y, radius * (2 - pt.life), radius, pt.color);
+    } else {
+      oval(pt.x, pt.y, radius, radius * 1.16, pt.color, angle);
+      if (radius > 3) oval(pt.x - 1, pt.y - 1, 1, 1, '#ffffffbd');
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  // 浮动文字
+  for (var fl = 0; fl < ents.floaters.length; fl++) {
+    var fo = ents.floaters[fl];
+    ctx.globalAlpha = clamp(fo.life / fo.max, 0, 1);
+    ctx.font = 'bold ' + fo.size + 'px ' + FONT;
+    var margin = ctx.measureText(fo.str).width / 2 + 5;
+    var fx = clamp(fo.x, margin, W - margin), fy = Math.min(fo.y, 431);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3; ctx.strokeStyle = '#131a36';
+    ctx.strokeText(fo.str, fx, fy);
+    text(fo.str, fx, fy, fo.size, fo.color, 'center');
+  }
+  ctx.globalAlpha = 1;
+
+  // 受伤红闪
+  if (G.flashRed > 0) {
+    ctx.fillStyle = 'rgba(232,67,63,' + (G.flashRed * 0.25) + ')';
+    ctx.fillRect(0, HUD_H, W, PANEL_Y - HUD_H);
+  }
+
+  // 波次横幅
+  if (G.bannerT > 0 && G.banner) {
+    var ba = Math.min(1, G.bannerT * 2);
+    ctx.globalAlpha = ba;
+    var by = 165 - Math.max(0,G.bannerT-1.25)*48;
+    box(35,by-22,305,G.waveReport?69:44,14,'#0d1939ee','#8da8c7');
+    text(G.banner, W/2,by,17,G.bannerColor,'center');
+    if (G.waveReport) text(G.waveReport.text,W/2,by+27,12,'#ffe3a1','center');
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+  ctx.restore();
+
+  drawHud();
+  drawPanel();
+  if (!drag) drawToast();
+}
+
+// 短提示条（自动合成 / 满格拒绝接果 / 武器替换）
+function drawToast() {
+  if (G.toastT <= 0 || !G.toast) return;
+  var a = Math.min(1, G.toastT * 3);
+  ctx.save();
+  ctx.font = 'bold 13px ' + FONT;
+  var tw = Math.max(120, ctx.measureText(G.toast).width + 30);
+  var x = (W - tw) / 2, y = 88, h = 32;
+  // 优先避开落果。待选带都被占用时，格满建议仍常驻在暂存栏。
+  if (G.state === 'prep' && ents.fruits.length) {
+    function occupied(top) {
+      return ents.fruits.some(function (f) {
+        return f.x>x-20 && f.x<x+tw+20 && f.y>top-20 && f.y<top+h+20;
+      });
+    }
+    if (occupied(y)) y=239;
+    if (occupied(y)) y=305;
+  }
+  ctx.globalAlpha = a;
+  ctx.fillStyle = 'rgba(10,16,24,0.94)';
+  rrect(x, y, tw, h, 9); ctx.fill();
+  ctx.strokeStyle = G.toastColor || '#ffd93b'; ctx.lineWidth = 1.4;
+  rrect(x, y, tw, h, 9); ctx.stroke();
+  text(G.toast, W / 2, y + h / 2, 13, G.toastColor || '#ffd93b', 'center');
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+// ---------------- 输入（触摸优先：pointerdown/up/cancel 统一鼠标与触摸） ----------------
+var pointers = {};
+// 拖动丢弃状态：{ uid, fruit, pid, fromX, fromY, x, y, moved }
+// 关键：拖动绑定水果 uid（不是数组下标）。合成 / 丢弃 / 大招 / 自动合成 / 满格拒接
+// 都会 cancelDrag()，所以松手时永远找不到「旧下标指向的另一颗」这种情况（P1-1）。
+// 在格子上 pointerdown 才进入拖动；移出格区松手 = 丢弃，拖回格区 = 取消；
+// 拖动期间不进入 warrior 移动（该触点 start 时 field=false，且移动只看 field）。
+var drag = null;
+
+// 键盘左右键集合：左右同按时按最后按下的方向走，松开一侧按仍按住的键重算（P2-5）
+var keyLeft = false, keyRight = false, keyLast = 0;
+
+function cancelDrag() { drag = null; }
+
+function inField(y) { return y > HUD_H && y < PANEL_Y; }
+
+// 暂存格命中：返回格子下标或 -1
+function slotAt(x, y) {
+  for (var s = 0; s < UI.slots.length; s++) {
+    var r = UI.slots[s];
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return s;
+  }
+  return -1;
+}
+
+// 整个暂存行（含格子间隙）算「格内」：拖回行内松手一律取消，避免误丢
+function inSlotsRow(x, y) {
+  return y >= SLOT_BAND_Y0 && y <= SLOT_BAND_Y1 && x >= 8 && x <= W - 8;
+}
+
+// 依据当前仍按在场地上的手指决定移动方向（多指互不干扰，全部抬起才停）；
+// 没有触点时再看键盘左右键集合，两者取其一，避免任意 keyup/pointerup 直接归零。
+function refreshDir() {
+  var found = false;
+  for (var id in pointers) {
+    var p = pointers[id];
+    if (p && p.field) {
+      warrior.dir = p.x < W / 2 ? -1 : 1;
+      found = true;
+      break;
+    }
+  }
+  if (found) return;
+  if (keyLeft && keyRight) warrior.dir = keyLast || -1;
+  else if (keyLeft) warrior.dir = -1;
+  else if (keyRight) warrior.dir = 1;
+  else warrior.dir = 0;
+}
+
+function releaseAllPointers() {
+  pointers = {};
+  drag = null;
+  keyLeft = false; keyRight = false; keyLast = 0;
+  warrior.dir = 0;
+}
+
+function onDown(x, y, pid) {
+  Audio.unlock();
+
+  if (G.state === 'title') {
+    if (!UI.start || (x >= UI.start.x - 10 && x <= UI.start.x + UI.start.w + 10 && y >= UI.start.y - 10 && y <= UI.start.y + UI.start.h + 10)) {
+      startGame();
+    }
+    return;
+  }
+
+  if (G.state === 'result') {
+    if (!G.resultShown) return;
+    startGame();
+    return;
+  }
+
+  if (G.state === 'upgrade') {
+    for (var i = 0; i < UI.cards.length; i++) {
+      var c = UI.cards[i];
+      if (x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) { chooseUpgrade(c.i); return; }
+    }
+    return;
+  }
+
+  // 顶部音效（热区 52×48，触摸可点；视觉圆圈仍在右上角）
+  if (x >= MUTE_HIT.x && x <= MUTE_HIT.x + MUTE_HIT.w && y >= MUTE_HIT.y && y <= MUTE_HIT.y + MUTE_HIT.h) {
+    Audio.toggle(); return;
+  }
+
+  // 面板按钮
+  if (y >= PANEL_Y) {
+    if (hitBtn('merge', x, y)) { doMerge(); return; }
+    if (hitBtn('discard', x, y)) { doDiscard(); return; }
+    if (hitBtn('ult', x, y)) { doUlt(); return; }
+    if (UI.banner && x >= UI.banner.x && x <= UI.banner.x + UI.banner.w && y >= UI.banner.y && y <= UI.banner.y + UI.banner.h) {
+      if (G.state === 'prep') startBattle();
+      return;
+    }
+    // 暂存格：按住进入拖动（拖出格区松手 = 丢弃这一颗；轻点 = 点选 / 取消，次要方式）
+    var si = slotAt(x, y);
+    if (si >= 0) {
+      var cell = G.slots[si];
+      if (cell) drag = { uid: cell.uid, fruit: cell.fruit, pid: pid, fromX: x, fromY: y, x: x, y: y, moved: false };
+      return;
+    }
+    return;
+  }
+
+  // 场地：按住左右半屏移动（方向由 refreshDir 统一维护）
+  if (inField(y)) {
+    warrior.dir = x < W / 2 ? -1 : 1;
+  }
+}
+
+function hitBtn(id, x, y) {
+  var b = UI.buttons[id];
+  return b && b.enabled && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+}
+
+function toggleSelect(i) {
+  var idx = G.selection.indexOf(i);
+  if (idx >= 0) G.selection.splice(idx, 1);
+  else {
+    G.selection.push(i);
+    if (G.selection.length > 4) G.selection.shift();
+  }
+  Audio.tone(760, 0.05, 'sine', 0.12);
+}
+
+function trackPointerStart(e) {
+  var p = toLogical(e);
+  p.field = inField(p.y);
+  pointers[e.pointerId] = p;
+  if (diagState) {
+    diagState.downs++;
+    var live = 0;
+    for (var id in pointers) live++;
+    if (live > diagState.maxTouches) diagState.maxTouches = live;
+    diagState.last = 'pointerdown';
+  }
+  onDown(p.x, p.y, e.pointerId);
+  refreshDir();
+  if (cv.setPointerCapture) { try { cv.setPointerCapture(e.pointerId); } catch (err) {} }
+}
+
+cv.addEventListener('pointerdown', function (e) {
+  e.preventDefault();
+  trackPointerStart(e);
+}, { passive: false });
+
+cv.addEventListener('pointermove', function (e) {
+  if (diagState) diagState.last = 'pointermove';
+  var np = toLogical(e);
+  // 拖动丢弃：跟踪手指位置，超过 10px 才算真正拖动（避免点选变误丢）
+  if (drag && drag.pid === e.pointerId) {
+    drag.x = np.x; drag.y = np.y;
+    if (!drag.moved && (Math.abs(np.x - drag.fromX) > 10 || Math.abs(np.y - drag.fromY) > 10)) drag.moved = true;
+  }
+  var p = pointers[e.pointerId];
+  if (!p) return;
+  p.x = np.x; p.y = np.y;
+  if (p.field) refreshDir();
+});
+
+function finishDrag() {
+  if (!drag) return;
+  var d = drag;
+  drag = null;
+  if (d.moved) {
+    if (inSlotsRow(d.x, d.y)) return;   // 拖回格内 → 取消，不丢
+    var i = slotIndexByUid(d.uid);
+    if (i < 0) return;                  // 拖动期间槽位已变（理论上已被 cancelDrag 清掉）→ 找不到就取消
+    discardSlot(i);                     // 拖出格区 → 丢弃玩家指定的那一颗（按 uid 定位）
+  } else {
+    var j = slotIndexByUid(d.uid);
+    if (j >= 0) toggleSelect(j);        // 轻点：保留原来的点选 / 取消（次要方式）
+  }
+}
+
+function releasePointer(e) {
+  if (diagState) diagState.last = 'pointerup';
+  if (drag && drag.pid === e.pointerId) finishDrag();
+  if (pointers[e.pointerId]) {
+    delete pointers[e.pointerId];
+    refreshDir();
+  }
+}
+function cancelPointer(e) {
+  if (diagState) diagState.last = 'pointercancel';
+  if (drag && drag.pid === e.pointerId) drag = null;
+  if (pointers[e.pointerId]) {
+    delete pointers[e.pointerId];
+    refreshDir();
+  }
+}
+cv.addEventListener('pointerup', releasePointer);
+cv.addEventListener('pointercancel', cancelPointer);
+cv.addEventListener('lostpointercapture', cancelPointer);
+window.addEventListener('blur', releaseAllPointers);
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) releaseAllPointers();
+});
+window.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+// iOS Safari 双指缩放兜底
+document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
+
+window.addEventListener('keydown', function (e) {
+  if (e.repeat) return;
+  var k = e.key.toLowerCase();
+  if (k === 'arrowleft' || k === 'a') { keyLeft = true; keyLast = -1; refreshDir(); e.preventDefault(); }
+  else if (k === 'arrowright' || k === 'd') { keyRight = true; keyLast = 1; refreshDir(); e.preventDefault(); }
+  else if (k === ' ') {
+    e.preventDefault();
+    if (G.state === 'prep') startBattle();
+    else if (G.state === 'result' && G.resultShown) startGame();
+    else if (G.state === 'title') startGame();
+  } else if (k === 'j') { doMerge(); }
+  else if (k === 'k') { doDiscard(); }
+  else if (k === 'l') { doUlt(); }
+  else if (k === 'm') { Audio.toggle(); }
+});
+
+window.addEventListener('keyup', function (e) {
+  var k = e.key.toLowerCase();
+  // 只清掉对应的那一侧，然后按「仍按住的键」重新推导方向（P2-5）
+  if (k === 'arrowleft' || k === 'a') { keyLeft = false; refreshDir(); }
+  else if (k === 'arrowright' || k === 'd') { keyRight = false; refreshDir(); }
+});
+
+// ---------------- 调试接口（自测用） ----------------
+window.__DBG = {
+  get state() { return G.state; },
+  get g() { return G; },
+  start: function () { startGame(); },
+  restart: function () { startGame(); },
+  pause: function (v) { paused = !!v; },
+  get paused() { return paused; },
+  tick: function (sec) {
+    var n = Math.round(sec / STEP);
+    for (var i = 0; i < n; i++) step(STEP);
+  },
+  move: function (dir) { warrior.dir = dir; },
+  moveTo: function (x) { warrior.x = x; warrior.vx = 0; },
+  warrior: function () { return { x: warrior.x, vx: warrior.vx, dir: warrior.dir }; },
+  physics: function () {
+    return {
+      gravity: GRAVITY, catchHalf: CATCH_HALF, tidyTime: TIDY_TIME,
+      speed: warrior.speed, accel: warrior.accel, decel: warrior.decel
+    };
+  },
+  setSlots: function (arr) { G.slots = arr.map(makeSlot); G.selection = []; },
+  slots: function () { return fruitsOfSlots(); },
+  slotUids: function () { return G.slots.map(function (s) { return s.uid; }); },
+  select: function (i) { G.selection = i.slice(); },
+  merge: function () { doMerge(); },
+  discard: function () { doDiscard(); },
+  discardSlot: discardSlot,
+  ult: function () { doUlt(); },
+  canUlt: canUlt,
+  autoMerge: function () { return autoMergeIfFull(); },
+  slotsFullStuck: slotsFullStuck,
+  recipe: function (arr) {
+    var r = evalRecipe(arr.slice());
+    return r ? { kind: r.kind, fruit: r.fruit, elem: r.elem, tier: r.tier, count: r.count } : null;
+  },
+  ultInfo: function () {
+    return {
+      min: ULT_MIN, base: ULT_BASE, per: ULT_PER_SLOT, can: canUlt(),
+      cur: canUlt() ? ultDamage(G.slots.length) : 0,
+      dmg3: ultDamage(3), dmg6: ultDamage(6)
+    };
+  },
+  toast: function () { return G.toastT > 0 ? G.toast : ''; },
+  combos: function () {
+    return {
+      catchCombo: G.catchCombo, maxCatchCombo: G.maxCatchCombo,
+      killCombo: G.killCombo, maxKillCombo: G.maxKillCombo,
+      killComboT: +G.killComboT.toFixed(2), mul: comboMul()
+    };
+  },
+  scoreMul: comboMul,
+  comboHud: comboHudInfo,
+  resultRows: resultRows,
+  killEnemyAt: function (i) {
+    var e = ents.enemies[i];
+    if (!e) return false;
+    killEnemy(e);
+    return true;
+  },
+  endBattle: endBattle,
+  weaponDmg: function (w) { return Math.round(weaponStat(w).dmg); },
+  weapons: function () {
+    return G.weapons.map(function (w) {
+      return { name: w.name, fruit: w.fruit, elem: w.elem, kind: w.kind, tier: w.tier, level: w.level || 1, dmg: Math.round(weaponStat(w).dmg) };
+    });
+  },
+  bestRecipe: function () {
+    var b = bestRecipe();
+    if (!b) return null;
+    var sc = recipeScore(b.r);
+    return { label: recipeLabel(b.r), idx: b.idx, kind: b.r.kind, rank: sc.rank, dmg: sc.dmg };
+  },
+  startBattle: startBattle,
+  ui: function () {
+    var b = {};
+    for (var k in UI.buttons) b[k] = { x: UI.buttons[k].x, y: UI.buttons[k].y, w: UI.buttons[k].w, h: UI.buttons[k].h, enabled: UI.buttons[k].enabled };
+    return { buttons: b, banner: UI.banner, slots: UI.slots.slice(0), start: UI.start, restart: UI.restart, muted: UI.muted };
+  },
+  muted: function () { return Audio.muted; },
+  sound: function () { return { unlocked: !!Audio.ctx, gain: Audio.master && Audio.master.gain.value }; },
+  hint: discardHint,
+  card: weaponCard,
+  effects: function () {
+    return { count: ents.particles.length, cap: PARTICLE_CAP, cached: Object.keys(fruitArt).length,
+      sky: !!backdrop, kinds: ents.particles.reduce(function (out,p) {
+        var key=p.kind || 'juice'; out[key]=(out[key] || 0)+1; return out;
+      },{}) };
+  },
+  rollUpgrade: function () {
+    openUpgrade();
+    return G.upgradeChoices.map(function (u) { return u.id; });
+  },
+  tidy: function () { return inTidy(); },
+  // 第 9 轮新增：落果保底 / 「攒 4」/ 第 1 波大招提示，都做成可单测的纯查询
+  planNextFruit: planNextFruit,
+  tailGuarantee: tailGuaranteeOn,
+  wait4Info: wait4Info,
+  willLandBeforeTidy: willLandBeforeTidy,
+  ultRisky: ultRisky,
+  ultSub: ultSubText,
+  pending: pendingCount,
+  view: function () { return { scale: viewScale, dpr: viewDpr, w: cv.clientWidth, h: cv.clientHeight }; },
+  diag: function () {
+    if (!diagState) return null;
+    return {
+      on: true, collapsed: diagState.collapsed, copyState: diagState.copyState,
+      downs: diagState.downs, maxTouches: diagState.maxTouches, last: diagState.last,
+      fps: diagState.fps, lines: (diagState.lines || []).slice(),
+      fallbackShown: diagState.fb.classList.contains('dg-show'),
+      fallbackText: diagState.fb.textContent
+    };
+  },
+  spawnEnemy: function (type, x, y) {
+    spawnEnemy(type);
+    var e = ents.enemies[ents.enemies.length - 1];
+    if (x != null) e.x = x;
+    if (y != null) e.y = y;
+    return e;
+  },
+  enemies: function () { return ents.enemies.map(function (e) { return { type: e.type, x: e.x, y: e.y, hp: e.hp, hpMax: e.hpMax, latched: e.latched }; }); },
+  chooseUpgrade: chooseUpgrade,
+  catchNow: function (id) {
+    var f = { x: warrior.x, y: GUARD_Y, id: id || 'apple', r: 13 };
+    catchFruit(f);
+    return { slots: G.slots.length, hp: G.hp };
+  },
+  fruits: function () {
+    return ents.fruits.map(function (f) { return { x: f.x, y: f.y, id: f.id }; });
+  },
+  spawnFruitAt: function (x, id) {
+    ents.fruits.push({ x: x, y: -18, vy: 40, id: id || 'apple', r: 13, rot: 0, land: 0 });
+    return ents.fruits.length;
+  },
+  fillSlots: function (n, id) {
+    G.slots = [];
+    for (var i = 0; i < n; i++) G.slots.push(makeSlot(id || 'apple'));
+  },
+  snapshot: function () {
+    return {
+      state: G.state, wave: G.wave, phaseT: G.phaseT, hp: G.hp, hpMax: G.hpMax,
+      tree: G.tree, treeMax: G.treeMax, score: G.score,
+      slots: fruitsOfSlots(), slotsMax: G.slotsMax, weapons: this.weapons(),
+      weaponMax: G.weaponMax, stats: JSON.parse(JSON.stringify(G.stats)),
+      enemyCount: ents.enemies.length, projCount: ents.projectiles.length,
+      result: G.result, resultShown: !!G.resultShown, canUlt: canUlt(),
+      catchCombo: G.catchCombo, maxCatchCombo: G.maxCatchCombo,
+      killCombo: G.killCombo, maxKillCombo: G.maxKillCombo, scoreMul: comboMul(),
+      warriorX: warrior.x, selection: G.selection.slice(),
+      toast: G.toastT > 0 ? G.toast : '', stuck: slotsFullStuck(),
+      tidy: G.state === 'prep' && G.phaseT <= TIDY_TIME,
+      fruitSpawns: G.fruitSpawns,
+      // 第 9 轮：真实模型（--human）与保底/提示断言要读的口径
+      pending: pendingCount(), waveTotal: G.waveTotal || 0,
+      prepSpawnIdx: G.prepSpawnIdx, prepMerged: G.prepMerged,
+      tailHits: G.tailHits,
+      prepCaught: G.prepCaught.slice(),
+      ultRisky: ultRisky(),
+      wait4: (function () { var w = wait4Info(); return w ? { fruit: w.fruit, from: w.from } : null; })()
+    };
+  }
+};
+
+// ---------------- 启动 ----------------
+G = newGame();
+resize();
+initDiag();
+requestAnimationFrame(frame);
+document.body.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+
+})();
+</script>
+</body>
+</html>
